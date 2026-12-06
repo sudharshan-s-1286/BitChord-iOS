@@ -86,8 +86,10 @@ Where iOS cannot do what Android does, the port uses the closest iOS equivalent 
 
 ## Requirements
 
-- iPhone or iPad running iOS 17 or later.
-- A sideloading tool such as AltStore or SideStore. BitChord is not on the App Store.
+- iPhone or iPad running iOS 16.7.x or later (tested on iPhone 8, iOS 16.7.16).
+- A sideloading tool such as Sideloadly or AltStore. BitChord is not on the App Store.
+- For full IPA (widget + share extensions): Apple Developer account (paid).
+- For no-extension IPA (free-team sideload): Free Apple ID — app group entitlement is stripped.
 
 ## Install
 
@@ -108,28 +110,38 @@ To update, install the new version over the old one. Downloads, library and sett
 
 ### What you need
 
-- A Mac with Xcode 27.
-- An Apple ID if you want to run the app on a device. The simulator needs no signing setup.
+- A Mac with Xcode 16.4.
+- Git.
+- For device testing: a free or paid Apple ID.
 
-### Open the project
+### Clone and open
 
 ```sh
-git clone https://github.com/maanya145/BitChord-iOS.git bitchord-ios
+git clone https://github.com/sudharshan-s-1286/BitChord-iOS.git bitchord-ios
 cd bitchord-ios
+git checkout ios16.7-compat
 open BitChord.xcworkspace
 ```
 
-Open the workspace, not the `.xcodeproj`. It contains the app project and the `BitChordKit` package. Pick the `BitChord` scheme. Xcode resolves the two Swift package dependencies on first open.
+The workspace contains the app project and the `BitChordKit` package. Pick the `BitChord` scheme. Swift packages resolve on first build.
 
-### Signing for a device
+### GitHub Actions CI
 
-The project uses automatic signing with no team set, and the maintainer's identifiers. To run on your own device:
+The project includes a GitHub Actions workflow (`.github/workflows/ios16-build.yml`) that builds unsigned Release IPAs on macOS runners:
 
-1. Select your team under Signing & Capabilities for the `BitChord`, `BitChordWidgetExtension` and `BitChordShareExtension` targets.
-2. Change the bundle identifiers to a prefix you own. The app is `com.music.bitchord`, the widget is `com.music.bitchord.widget` and the Share extension is `com.music.bitchord.share`. The extensions must keep the app's identifier as their prefix.
-3. Change the app group `group.com.music.bitchord` in the three files under `App/Config/*.entitlements` and in `App/Shared/SharedConstants.swift`. The widget and the Share extension read the app's data through this group.
+- Triggers on `workflow_dispatch` and push to `ios16.7-compat`
+- Runs on `macos-15` with Xcode 16.4 (Swift 6.1)
+- Resolves Swift packages including `swift-perception 1.6.0`
+- Builds `Release` for `generic/platform=iOS` arm64 with `IPHONEOS_DEPLOYMENT_TARGET = 16.0`
+- Produces two IPA artifacts: **full IPA** and **no-extension IPA**
+- Validates the IPAs and uploads them as workflow artifacts
 
-Do not commit these changes in a pull request.
+No Apple signing credentials are required in CI — the IPAs are unsigned (`CODE_SIGNING_ALLOWED=NO`).
+
+### Signing for a device (manual)
+
+- **Full IPA**: requires an Apple Developer account for ad‑hoc signing; carries app‑group entitlement `group.app.personal.bitchord.ios`.
+- **No‑extension IPA**: can be signed with a free Apple ID; built without app‑group entitlements for sideload fallback. Core playback and lyrics are preserved; widget and share extensions are not included.
 
 ### Optional keys
 
@@ -147,7 +159,7 @@ The PaxSenix lyrics key is entered in the app under the lyrics sources, not at b
 
 ### Command line
 
-The scripts in `scripts/` wrap the common builds. They can be run from any directory.
+The scripts in `scripts/` wrap the common builds. They can be run from any directory with Xcode 16.4 installed:
 
 ```sh
 scripts/kit-test.sh                      # BitChordKit tests on the Mac, no simulator

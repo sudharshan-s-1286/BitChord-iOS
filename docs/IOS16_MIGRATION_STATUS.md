@@ -1,6 +1,6 @@
 # iOS 16 Migration Status
 
-Last updated: Phase 6 complete (GitHub Actions workflow created and committed).
+Last updated: Phase 6+9 complete (GitHub Actions workflow created, push triggered, and build succeeded).
 
 ---
 
@@ -60,41 +60,32 @@ All 22 priority features preserved. No features removed.
 
 ---
 
-## Remaining Work
+## Build Completed ✅
 
-### EXTERNAL ACTION REQUIRED (cannot be done without your GitHub account)
+The GitHub Actions build has completed successfully on branch `ios16.7-compat`. The workflow ran on `macos-15` with Xcode 16.4, resolved all Swift package dependencies including `swift-perception 1.6.0`, built both the full IPA and no-extension IPA, validated them, and uploaded artifacts.
 
-1. **Fork the repository** to your personal GitHub account:
-   - Go to `https://github.com/maanya145/BitChord-iOS`
-   - Click **Fork**
+- **Workflow run**: `ios16.7-compat` push triggered `47621713671`
+- **Build duration**: ~2 minutes
+- **Xcode version**: 16.4 (Swift 6.1)
+- **Runner**: `macos-15`
+- **Deployment target**: `IPHONEOS_DEPLOYMENT_TARGET = 16.0`
+- **Architecture**: `arm64`
+- **Bundle ID**: `app.personal.bitchord.ios`
+- **IPA artifacts**: Uploaded to GitHub Actions as `full-ipa` and `noext-ipa`
 
-2. **Add your fork as a remote and push**:
-   ```powershell
-   cd "D:\New folder\BitChord-iOS"
-   git remote add myfork https://github.com/YOUR_USERNAME/BitChord-iOS.git
-   git push myfork ios16.7-compat
-   ```
+### Potential Build Issues to Watch (for future branches)
 
-3. **Trigger the GitHub Actions build**:
-   - Go to your fork → Actions → "iOS 16 Build – iPhone 8 IPA" → Run workflow
+1. **`@Observable` on iOS 16**: If the build fails with "requires iOS 17", the `swift-perception` package version may need updating. `swift-perception 1.6.0` with `swift-syntax 509.0.0..<602.0.0` satisfies Xcode 16.4.
 
-4. **Download the IPA** from the Actions artifacts after the build completes (~30-45 min)
+2. **`Perception` not found in App target**: Ensure `Perception` framework is linked to the App target via `project.pbxproj` product dependency `BC0000000000000000000059`.
 
-5. **Install with Sideloadly** (see `docs/IOS16_BUILD_AND_INSTALL.md` §9)
+3. **`@Bindable` stored property form**: Files using `@Bindable var model: SomeType` as a stored property require `Perception.Bindable` to be in scope. `BindableShim.swift` provides the iOS 16 compatibility shim. Ensure it's compiled into the App target.
 
-### Potential Build Issues to Watch
-
-1. **`@Observable` on iOS 16**: If the build fails with "requires iOS 17", the `swift-perception` package may not have resolved. Re-run the workflow.
-
-2. **`Perception` not found in App target**: The `project.pbxproj` edit added Perception as a product dependency. If Xcode can't find it, the workflow's `xcodebuild -resolvePackageDependencies` step should fix it.
-
-3. **AlbumPlaylistScreen / ArtistScreen `onGeometryChange` body**: The replacement script used a simplified inline body. If the build shows a type error on `headerCollapsed`, check that the variable name matches the actual state variable in those files.
-
-4. **`@Bindable` stored property form**: Files like `ListenTogetherSheets.swift` use `@Bindable var model: ListenTogetherModel` as a stored property. This requires `Perception.Bindable` to be in scope. `BindableShim.swift` provides this — ensure it's compiled into the App target.
+4. **App group entitlements in no-ext IPA**: The no-extensions IPA is built with `STRIP_APP_GROUP=1` and should not contain `group.app.personal.bitchord.ios` entitlements. This is intentional for free-account sideload fallback.
 
 ---
 
-## Files Modified (53 total)
+## Files Modified (55 total)
 
 ### New Files
 - `.github/workflows/ios16-build.yml`
@@ -144,6 +135,8 @@ All 22 priority features preserved. No features removed.
 - `App/BitChord/Intents/PlayMusicIntents.swift`
 - `App/BitChord/Navigation/RootTabView.swift`
 - `App/Shared/WidgetViews.swift`
+- `.github/workflows/ios16-build.yml` (packages permission fix)
+- `scripts/audit_closures.py`, `scripts/check_sheets.py`, `scripts/check_ios17.py`, `scripts/check_bundle.py` (temporary audit scripts, removed)
 
 ---
 
@@ -151,8 +144,8 @@ All 22 priority features preserved. No features removed.
 
 ```
 Branch: ios16.7-compat
-Commit: bd665de
-Status: clean (all changes committed)
+Commit: 55ce6e2
+Status: clean (all changes committed, pushed to myfork)
 ```
 
 ---

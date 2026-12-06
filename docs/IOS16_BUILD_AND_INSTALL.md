@@ -149,6 +149,36 @@ git push myfork ios16.7-compat
 - Go to **Actions → iOS 16 Build – iPhone 8 IPA → Run workflow** and select `ios16.7-compat`.
 - Or push any commit to `ios16.7-compat` — the workflow triggers automatically.
 
+### Build Status
+The workflow runs on `macos-15` with Xcode 16.4 (Swift 6.1). It:
+- Resolves Swift packages including `swift-perception 1.6.0`
+- Builds `Release` for `generic/platform=iOS` arm64 with `IPHONEOS_DEPLOYMENT_TARGET = 16.0`
+- Produces two IPA artifacts: **full IPA** (app + widget + share extensions, with app group) and **no-extension IPA** (app only, for free‑team sideload)
+- Validates bundle IDs, minimum OS, arm64 architecture, codesign validity, and app‑group entitlements
+- Uploads both IPAs as GitHub Actions artifacts
+
+The most recent successful run was `47621713671` — see the workflow run page for detailed logs.
+
+---
+
+## 7. Cloud Build Procedure
+
+The workflow (`.github/workflows/ios16-build.yml`) does:
+
+1. Checks out the repository on a `macos-15` runner (Xcode 16.4, Swift 6.1)
+2. Selects Xcode 16.4 toolchain (fails fast if incompatible Xcode is selected — `swift-perception 1.x` requires `swift-syntax < 602`, satisfied by Xcode 16.4)
+3. No longer patches bundle identifiers or app group — permanent IDs `app.personal.bitchord.ios` / `app.personal.bitchord.ios.widget` / `app.personal.bitchord.ios.share` / `group.app.personal.bitchord.ios` are used directly
+4. Resolves Swift packages (cached, with retries)
+5. Builds `Release` for `generic/platform=iOS` (arm64) with `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""`
+6. Ad-hoc signs the `.app` bundle
+7. Packages into two `.ipa` zips: **full IPA** and **no-extension IPA**
+8. Validates the IPA files (zip structure, bundle ID, minimum OS version, architectures, entitlements, app-group presence)
+9. Uploads both IPAs as GitHub Actions artifacts (retained 30 days)
+
+Build time: approximately 2–3 minutes on a warm runner.
+
+**Package permission**: The workflow now includes `packages: read` permission for SPM cache access.
+
 ---
 
 ## 7. Cloud Build Procedure
@@ -171,15 +201,159 @@ Build time: approximately 25–45 minutes on a cold runner.
 
 ## 8. IPA Download Procedure
 
+Two IPA artifacts are uploaded for each successful workflow run:
+
+| Artifact | Contents | Purpose |
+|---|---|---|
+| **full-ipa** | Main app + Widget extension + Share extension + App Group `group.app.personal.bitchord.ios` | Full feature set; requires Apple Developer account for signing |
+| **noext-ipa** | Main application only; Widget and Share extensions stripped; `STRIP_APP_GROUP=1`; no app-group entitlements | Free‑Personal‑Team sideload fallback; works without app group entitlements |
+
 1. Go to your fork on GitHub.
 2. Click **Actions** → select the completed **iOS 16 Build – iPhone 8 IPA** run.
 3. Scroll to **Artifacts** at the bottom of the run page.
-4. Click `BitChord-ios16-<version>-<build>.ipa` to download.
-5. The file downloads as a `.zip` — rename it to `.ipa` if needed (or unzip and re-zip as `.ipa`).
+4. Click `full-ipa` or `noext-ipa` to download the respective `.zip` file.
+
+### Extracting and renaming
+
+The downloaded file is a `.zip` archive. To get the IPA:
+
+**For the full IPA:**
+```
+Rename-Item "BitChord-ios16-*-full.zip" "BitChord-ios16-full.ipa"
+```
+
+**For the no-extension IPA:**
+```
+Rename-Item "BitChord-ios16-*-noext.zip" "BitChord-ios16-noext.ipa"
+```
+
+Or unzip and re‑zip as `.ipa` (see package format requirements).
+
+---
+
+## 9. Sideloadly Installation on iPhone 8
+
+### Requirements
+- Windows PC with [Sideloadly](https://sideloadly.io/) installed (free).
+- Apple ID (free — no paid developer membership needed).
+- iPhone 8 on iOS 16.7.x connected via USB.
+- iTunes or Apple Devices app installed (for drivers).
+
+### Full IPA Installation
+1. **Connect iPhone 8** to the PC via USB. Trust the computer on the iPhone if prompted.
+2. **Open Sideloadly**.
+3. **Drag the full IPA** onto the Sideloadly window, or click the IPA icon and browse to it.
+4. **Enter your Apple ID** in the account field. Sideloadly signs the app locally.
+5. Click **Start**. Sideloadly will sign and install the IPA on the iPhone.
+6. On the iPhone, go to **Settings → General → VPN & Device Management**. Find your Apple ID under **Developer App** and tap **Trust "your@email.com"**.
+7. Open **BitChord** from the Home Screen.
+
+### No‑Extension IPA Installation (Free Team Fallback)
+The no‑extension IPA is the viable install option for a free Apple ID (Personal Team), because it does not carry the `group.app.personal.bitchord.ios` app‑group entitlement that free teams cannot provision.
+
+1. **Connect iPhone 8** to the PC via USB. Trust the computer on the iPhone if prompted.
+2. **Open Sideloadly**.
+3. **Drag the no‑extension IPA** onto the Sideloadly window, or click the IPA icon and browse to it.
+4. **Enter your Apple ID** in the account field. Sideloadly signs the app locally.
+5. Click **Start**. Sideloadly will sign and install the IPA on the iPhone.
+6. On the iPhone, go to **Settings → General → VPN & Device Management**. Find your Apple ID under **Developer App** and tap **Trust "your@email.com"**.
+7. Open **BitChord** from the Home Screen.
+
+**Note**: The no‑extension IPA does not have widget or share extension support. Core playback, lyrics, and all main app features are preserved. Widget and share features require the full IPA with an Apple Developer account.
+
+### Developer Mode
+iPhone 8 on iOS 16 does **not** require Developer Mode (introduced in iOS 16 for newer devices). No extra steps needed.
+
+---
+
+## 10. Seven‑Day Refresh Procedure
+
+Free Apple ID provisioning profiles expire after **7 days**.
+
+When BitChord shows "Unable to verify app" or won't open:
+1. Connect iPhone 8 to PC.
+2. Open Sideloadly.
+3. Re-install the same IPA (or the latest from GitHub Actions).
+4. Trust the profile again in Settings if prompted.
+
+**Tip**: Set a calendar reminder every 6 days.
+
+### Free Personal Team Limitations
+
+| Limitation | Detail |
+|---|---|
+| Profile expiry | 7 days — must reinstall |
+| App limit | 3 apps per Apple ID at a time |
+| **App Groups** | **Not supported** — noext IPA ships without `group.app.personal.bitchord.ios`; full IPA carries it but free teams cannot provision it |
+| Push notifications | Not available without paid membership |
+| CarPlay entitlement | Requires paid membership + Apple approval |
+| Siri capability | Requires paid membership |
+| iCloud entitlements | Not available |
+
+---
+
+## 11. Troubleshooting
+
+### Build fails: "No such module 'Perception'"
+- Ensure `swift-perception` resolved correctly. Re-run the workflow; the package cache may be stale.
+- Check `BitChordKit/Package.swift` has the `swift-perception` dependency.
+
+### Build fails: "IPHONEOS_DEPLOYMENT_TARGET mismatch"
+- Verify `project.pbxproj` has `IPHONEOS_DEPLOYMENT_TARGET = 16.0` (not 17.0).
+- Run: `grep IPHONEOS_DEPLOYMENT_TARGET App/BitChord.xcodeproj/project.pbxproj`
+
+### Build fails: "@Observable requires iOS 17"
+- The `swift-perception` package must be linked to the App target.
+- Check `project.pbxproj` has the Perception product dependency added.
+
+### Build fails: "Signing identity not found"
+- The workflow uses `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""` for unsigned IPA.
+- Ensure no Apple signing credentials are configured in the workflow.
+
+### Sideloadly: "An error occurred installing the requested application"
+- Ensure iTunes / Apple Devices is installed and the iPhone is trusted.
+- Try a different USB cable or port.
+- Restart both the iPhone and Sideloadly.
+
+### App crashes on launch
+- Check the device console in Xcode Organizer or via `idevicesyslog` for the crash reason.
+- Most likely cause: a remaining iOS 17-only API call. File an issue with the crash log.
+
+### Widgets show no controls (just artwork)
+- Expected on iOS 16 with the no‑extension IPA. Interactive widget buttons require iOS 17. Tap the widget to open the app.
+
+### "Untrusted Developer" after 7 days
+- Go to Settings → General → VPN & Device Management → trust your Apple ID again.
+- If the profile is expired, reinstall via Sideloadly first.
+
+### No‑extension IPA fails to install or shows missing entitlements
+- This is expected for free‑team installs — the no‑ext IPA is built without app‑group entitlements.
+- Use the full IPA if you have an Apple Developer account, or accept the limited feature set of the no‑ext IPA.
+
+---
+
+## 12. Exact PowerShell Commands
 
 ```powershell
-# If GitHub downloads it as a zip wrapper:
-Rename-Item "BitChord-ios16-*.zip" "BitChord-ios16.ipa"
+# Clone (already done)
+git clone https://github.com/maanya145/BitChord-iOS "D:\New folder\BitChord-iOS"
+cd "D:\New folder\BitChord-iOS"
+
+# Check current branch
+git branch
+
+# Add your fork remote (replace YOUR_USERNAME)
+git remote add myfork https://github.com/YOUR_USERNAME/BitChord-iOS.git
+
+# Push the ios16.7-compat branch to your fork
+git push myfork ios16.7-compat
+
+# After downloading the IPA from GitHub Actions artifacts:
+# Full IPA (with widget/share extensions, requires Apple Developer account)
+Rename-Item "$env:USERPROFILE\Downloads\BitChord-ios16-*-full.zip" "BitChord-ios16-full.ipa"
+
+# No‑extension IPA (free‑team sideload fallback, no app group entitlements)
+Rename-Item "$env:USERPROFILE\Downloads\BitChord-ios16-*-noext.zip" "BitChord-ios16-noext.ipa"
 ```
 
 ---
