@@ -117,6 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           STRIP_EXTENSIONS=1 \
+          STRIP_APP_GROUP=1 \
           IPA_SUFFIX=noext \
           JOBS=$(sysctl -n hw.ncpu) \
           SOURCE_PACKAGES="$SOURCE_PACKAGES" \
