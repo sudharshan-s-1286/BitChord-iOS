@@ -32,6 +32,8 @@ jobs:
       # ── 1. Checkout ──────────────────────────────────────────────────────────
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # ── 2. Select a toolchain that can compile the iOS 16 deployment target ───
       # macos-15 ships Xcode 16.4 (Swift 6.1). swift-perception 1.x requires
