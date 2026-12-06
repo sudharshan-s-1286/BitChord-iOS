@@ -32,6 +32,8 @@ jobs:
       # ── 1. Checkout ──────────────────────────────────────────────────────────
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # ── 2. Select a toolchain that can compile the iOS 16 deployment target ───
       # macos-15 ships Xcode 16.4 (Swift 6.1). swift-perception 1.x requires
@@ -83,8 +85,18 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
 
       # ── 5. Resolve Swift packages ─────────────────────────────────────────────
-      # The checked-in Package.resolved predates swift-perception; resolution adds
-      # it (and its swift-syntax / xctest-dynamic-overlay graph) on the runner.
+      # Diagnostic: verify anonymous access to public repos before attempting resolution.
+      - name: Verify GitHub anonymous access
+        run: |
+          set -euo pipefail
+          echo "Testing anonymous access to ONNX Runtime repo..."
+          if git ls-remote https://github.com/microsoft/onnxruntime-swift-package-manager.git HEAD >/dev/null 2>&1; then
+            echo "OK: Anonymous access to ONNX Runtime repo succeeded"
+          else
+            echo "WARN: Anonymous access to ONNX Runtime repo failed; retry resolution anyway"
+          fi
+          git config --local url.https://github.com/.insteadOf "ssh://git@github.com/"
+          git config --local url.https://github.com/.insteadOf "git://github.com/"
       - name: Resolve Swift packages
         run: |
           set -euo pipefail
