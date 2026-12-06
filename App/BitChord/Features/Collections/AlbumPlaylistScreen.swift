@@ -123,7 +123,7 @@ struct AlbumPlaylistScreen: View {
             }
             .ignoresSafeArea(edges: .top)
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: searching) { _, isSearching in
+            .onChange(of: searching) { isSearching in
                 // Opening the search carries the page up to it, so the field lands under the bar
                 // with the tracks beneath it.
                 guard isSearching else { return }
@@ -178,7 +178,7 @@ struct AlbumPlaylistScreen: View {
         // Where the header sits against the page: past the foot of the artwork, its title is under
         // the bar and the bar takes it (MainActivity's `detailScrolled`). Read as geometry rather
         // than through a preference, which a scroll view does not re-send as it scrolls.
-        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("detail")).minY }) { minY in
+        .background(GeometryReader { geo in Color.clear.onAppear { let v = geo.frame(in: .named("detail")).minY; guard artHeight > 0 else { return }; let now = -v > artHeight - 40; if now != headerCollapsed { headerCollapsed = now } }.onChange(of: geo.frame(in: .named("detail")).minY) { minY in guard artHeight > 0 else { return }; let now = -minY > artHeight - 40; if now != headerCollapsed { headerCollapsed = now } } })
             guard artHeight > 0 else { return }
             let now = -minY > artHeight - 40
             if now != bar.scrolled { withAnimation(.easeInOut(duration: 0.2)) { bar.scrolled = now } }

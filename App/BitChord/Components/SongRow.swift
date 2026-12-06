@@ -75,7 +75,7 @@ struct SongRow: View {
             ZStack {
                 if isCurrent {
                     Image(systemName: "waveform")
-                        .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
+                        .variableColorEffect(isActive: player.isPlaying)
                         .foregroundStyle(Color.accentColor)
                 } else {
                     Text("\(number)")
@@ -92,7 +92,7 @@ struct SongRow: View {
                         RoundedRectangle(cornerRadius: AppTheme.artCorner, style: .continuous).fill(.black.opacity(0.35))
                         Image(systemName: "waveform")
                             .foregroundStyle(.white)
-                            .symbolEffect(.variableColor.iterative, isActive: player.isPlaying)
+                            .variableColorEffect(isActive: player.isPlaying)
                     }
                 }
         }
@@ -165,7 +165,7 @@ struct SwipeToQueue: ViewModifier {
                                 action()
                             }
                             armed = false
-                            withAnimation(.spring(duration: 0.3)) { offset = 0 }
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { offset = 0 }
                         }
                 )
         } else {

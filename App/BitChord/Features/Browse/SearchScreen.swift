@@ -45,7 +45,7 @@ struct SearchScreen: View {
                 // Android keeps the keyboard up while the list under it changes (recent searches
                 // give way to completions as you type); it never drops on a scroll or a content
                 // swap, so neither does this.
-                .onChange(of: search.scrollResetTrigger) { _, _ in proxy.scrollTo(Self.topAnchor, anchor: .top) }
+                .onChange(of: search.scrollResetTrigger) { _ in proxy.scrollTo(Self.topAnchor, anchor: .top) }
             }
         }
         // Search has no big in-list heading to hand its title to — the field takes that space —
@@ -64,11 +64,11 @@ struct SearchScreen: View {
         // first tap: the screen is created in the same update, so the request looked unchanged.
         .task(id: model.router.searchFocusRequest) { fieldFocused = true }
         .task(id: model.router.pendingSearch) { consumePendingSearch() }
-        .onChange(of: search.results) { _, _ in playPendingIfReady() }
+        .onChange(of: search.results) { _ in playPendingIfReady() }
         // The real answer can be the very rows already up as a preview, so `results` doesn't change.
-        .onChange(of: search.resultsAreFinal) { _, _ in playPendingIfReady() }
+        .onChange(of: search.resultsAreFinal) { _ in playPendingIfReady() }
         // A play handed over for a query is dropped once the field moves to another.
-        .onChange(of: search.query) { _, query in
+        .onChange(of: search.query) { query in
             if pendingPlay != query { pendingPlay = nil }
         }
         // A container: without this the screen identifier lands on every child and hides theirs.

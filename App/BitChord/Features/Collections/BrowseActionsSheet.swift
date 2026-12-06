@@ -60,7 +60,7 @@ struct BrowseActionsSheet: View {
                         .padding(.top, 12)
                         .padding(.bottom, 24)
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .scrollBounceBasedOnSize()
             }
         }
         .presentationDragIndicator(.visible)

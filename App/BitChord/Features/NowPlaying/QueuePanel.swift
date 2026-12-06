@@ -103,7 +103,7 @@ struct QueuePanel: View {
                         hasScrolledOnce = true
                     }
                 }
-                .onChange(of: player.currentIndex) { _, _ in
+                .onChange(of: player.currentIndex) { _ in
                     if hasScrolledOnce {
                         withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(QueueListAnchor.top, anchor: .top) }
                     } else {
@@ -111,7 +111,7 @@ struct QueuePanel: View {
                         hasScrolledOnce = true
                     }
                 }
-                .onChange(of: showHistory) { _, _ in
+                .onChange(of: showHistory) { _ in
                     if hasScrolledOnce {
                         withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo(QueueListAnchor.top, anchor: .top) }
                     } else {

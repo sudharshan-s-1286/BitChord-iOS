@@ -55,7 +55,7 @@ struct LyricsPanel: View {
             }
         }
         .task(id: ownLookupKey) { loadOwnLookup() }
-        .onChange(of: translationKey, initial: true) {
+        .onChange(of: translationKey) {
             translation.configure(
                 trackId: trackKey,
                 lines: session?.lines,
@@ -63,11 +63,11 @@ struct LyricsPanel: View {
                 appLanguageTag: LanguageBundle.override ?? LyricsTranslationTarget.appLanguageTag
             )
         }
-        .onChange(of: runnable, initial: true) { clock.isRunnable = runnable }
+        .onChange(of: runnable) { clock.isRunnable = runnable }
         // The panel's own lines, and the player's sleeve, for the card: the pick indexes into these
         // and the sheet draws them, so a new track or a re-fetched verse starts the pick over rather
         // than leaving stale indices behind.
-        .onChange(of: shareKey, initial: true) {
+        .onChange(of: shareKey) {
             share?.configure(song: player?.currentSong, trackKey: trackKey, lines: session?.lines ?? [],
                              subLines: translation.subLines,
                              artworkUrl: player?.currentSong?.thumbnailUrl)
@@ -79,7 +79,7 @@ struct LyricsPanel: View {
             clock.isRunnable = runnable
             clock.resume()
         }
-        .onChange(of: translation.notice) { _, notice in
+        .onChange(of: translation.notice) { notice in
             guard let notice else { return }
             player?.notice = QueueNotice(message: LyricsStatus.message(for: notice.kind), symbol: nil)
         }
@@ -161,7 +161,7 @@ struct LyricClockFeed: View {
         let position = LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offsetMs)
         let playing = player.isPlaying
         Color.clear
-            .onChange(of: trackKey, initial: true) {
+            .onChange(of: trackKey) {
                 connect()
                 clock.reset(positionMs: position, isPlaying: playing)
             }
@@ -241,7 +241,7 @@ struct LyricsPanelContent: View {
                               onShare: { share.share() })
             }
         }
-        .onChange(of: lines, initial: true) {
+        .onChange(of: lines) {
             model.setLines(lines)
             model.update(positionMs: clock.positionMs)
         }
@@ -358,7 +358,7 @@ private struct LyricsList: View {
                                 )
                             ))
                             .id(index)
-                            .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { rowTops.tops[index] = $0 }
+                            .background(GeometryReader { geo in Color.clear.onAppear { rowTops.tops[index] = geo.frame(in: .named(Self.space)).minY }.onChange(of: geo.frame(in: .named(Self.space)).minY) { rowTops.tops[index] =                             .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minY }) { rowTops.tops[index] = $0 } } })
                             .onAppear { visibleRows.insert(index) }
                             .onDisappear {
                                 visibleRows.remove(index)
@@ -371,16 +371,16 @@ private struct LyricsList: View {
                 .padding(.bottom, viewportHeight * 0.8)
                 .animation(reduceMotion ? nil : LyricMotion.easing(milliseconds: 460), value: subLines == nil)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBasedOnSize()
             // The followed line rests at this margin, whatever its height: see followAnchor.
-            .contentMargins(.top, LyricsPanelMetrics.followTop, for: .scrollContent)
+            .contentMarginsCompat(.top, LyricsPanelMetrics.followTop)
             .coordinateSpace(name: Self.space)
             // Masked before bleeding out: a mask applied after the negative padding is sized to the
             // panel's own column, which shaved the bloom and every start-aligned line's first
             // letters, and knocked the platform-drawn lines off their frames.
             .mask(fadingEdges)
             .padding(.horizontal, -chrome.bleed)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewportHeight = $0 }
+            .background(GeometryReader { geo in Color.clear.onAppear { viewportHeight = geo.size.height }.onChange(of: geo.size.height) { viewportHeight =             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewportHeight = $0 } } })
             .modifier(ScrollInteractionTracking(model: model, onTravel: travel))
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .local).onEnded { value in
                 // With the controls away, the lower half of the page is the way to bring them back;
@@ -391,8 +391,8 @@ private struct LyricsList: View {
                 tapRevealedAt = Date()
                 chrome.onRevealControls()
             })
-            .onChange(of: followKey, initial: true) { follow(proxy) }
-            .onChange(of: model.isScrolling) { _, scrolling in chrome.onScrollingChange(scrolling) }
+            .onChange(of: followKey) { follow(proxy) }
+            .onChange(of: model.isScrolling) { scrolling in chrome.onScrollingChange(scrolling) }
             .task(id: catchUpAt) {
                 guard let wake = catchUpAt else { return }
                 do { try await Task.sleep(for: .seconds(max(wake.timeIntervalSinceNow, 0))) } catch { return }

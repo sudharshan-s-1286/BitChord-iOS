@@ -59,7 +59,7 @@ struct PlayerLyricStrip: View {
             Image(systemName: AppSymbol.musicNote)
                 .font(.footnote)
                 .foregroundStyle(.white.opacity(0.4))
-                .symbolEffect(.pulse, options: .repeating)
+                .pulseEffect()
                 .accessibilityHidden(true)
         }
     }
@@ -205,7 +205,7 @@ private struct SyncedLyricStripLine: View {
         .background {
             LyricClockFeed(player: player, clock: clock, offsetMs: offsetMs, trackKey: player.currentSong?.videoId ?? "")
         }
-        .onChange(of: lines, initial: true) {
+        .onChange(of: lines) {
             tracker.lines = lines
             tracker.update(positionMs: clock.positionMs)
         }
@@ -215,7 +215,7 @@ private struct SyncedLyricStripLine: View {
             clock.resume()
             tracker.update(positionMs: clock.positionMs)
         }
-        .onChange(of: scenePhase == .active, initial: true) { _, active in clock.isRunnable = active }
+        .onChange(of: scenePhase == .active) { active in clock.isRunnable = active }
         .onDisappear { clock.stop() }
     }
 

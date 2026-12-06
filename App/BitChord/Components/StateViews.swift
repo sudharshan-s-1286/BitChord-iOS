@@ -79,6 +79,30 @@ struct ListSkeleton: View {
     }
 }
 
+/// iOS 16-compatible unavailable-content layout (replaces iOS 17's ContentUnavailableView).
+private struct UnavailableContent<Label: View, Description: View, Actions: View>: View {
+    @ViewBuilder let label: () -> Label
+    @ViewBuilder let description: () -> Description
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            label()
+                .font(.system(size: 56, weight: .semibold))
+                .foregroundStyle(.secondary)
+            description()
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            actions()
+            Spacer()
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 /// Nothing here: a symbol, a title, an optional explanation and action.
 struct EmptyStateView: View {
     var symbol: String = AppSymbol.empty
@@ -88,7 +112,7 @@ struct EmptyStateView: View {
     var action: (() -> Void)?
 
     var body: some View {
-        ContentUnavailableView {
+        UnavailableContent {
             Label(title, systemImage: symbol)
         } description: {
             if let message { Text(message) }
@@ -106,7 +130,7 @@ struct ErrorStateView: View {
     let retry: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
+        UnavailableContent {
             Label(L10n.somethingWentWrong, systemImage: AppSymbol.error)
         } description: {
             if let message, !message.isEmpty { Text(message) }
@@ -140,10 +164,12 @@ struct FeaturePlaceholder: View {
     var detail: String?
 
     var body: some View {
-        ContentUnavailableView {
+        UnavailableContent {
             Label(title, systemImage: symbol)
         } description: {
             if let detail { Text(detail) }
+        } actions: {
+            EmptyView()
         }
         .navigationTitle(title)
         .accessibilityIdentifier("placeholder.\(title)")

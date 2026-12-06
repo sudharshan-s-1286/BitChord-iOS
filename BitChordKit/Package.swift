@@ -32,25 +32,27 @@ let core: Target.Dependency = "BitChordCore"
 // tests still run on the Mac host.
 let onnxRuntime: Target.Dependency = .product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")
 
+let perception: Target.Dependency = .product(name: "Perception", package: "swift-perception")
+
 let modules: [(name: String, dependencies: [Target.Dependency])] = [
-    ("BitChordCore", []),
-    ("InnerTube", [core]),
-    ("StreamResolution", [core]),
-    ("PlaybackQueue", [core]),
+    ("BitChordCore", [perception]),
+    ("InnerTube", [core, perception]),
+    ("StreamResolution", [core, perception]),
+    ("PlaybackQueue", [core, perception]),
     ("AudioDSP", []),
     ("AudioCache", [core, "StreamResolution"]),
-    ("PlaybackPolicy", [core]),
-    ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy"]),
+    ("PlaybackPolicy", [core, perception]),
+    ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy", perception]),
     ("Automix", [core, "AudioDSP", "AutomixAnalyzer", onnxRuntime]),
-    ("Lyrics", [core]),
-    ("Downloads", [core]),
-    ("Sources", [core]),
+    ("Lyrics", [core, perception]),
+    ("Downloads", [core, perception]),
+    ("Sources", [core, perception]),
     ("NetworkLibrary", [core, .product(name: "AMSMB2", package: "AMSMB2")]),
-    ("ListenTogether", [core]),
+    ("ListenTogether", [core, perception]),
     ("Integrations", [core]),
-    ("Replay", [core]),
+    ("Replay", [core, perception]),
     ("Canvas", [core]),
-    ("Theming", [core]),
+    ("Theming", [core, perception]),
 ]
 
 /// Test targets that need a module they don't already get from their target: a sibling the code
@@ -76,7 +78,7 @@ let moduleResources: [String: [Resource]] = [
 let package = Package(
     name: "BitChordKit",
     defaultLocalization: "en",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS(.v16), .macOS(.v14)],
     products: [
         .library(name: "BitChordKit", targets: modules.map(\.name)),
     ],
@@ -85,6 +87,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
         .package(url: "https://github.com/microsoft/onnxruntime-swift-package-manager", exact: "1.24.2"),
+        .package(url: "https://github.com/pointfreeco/swift-perception", from: "1.3.5"),
     ],
     targets: modules.map { module in
         .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])

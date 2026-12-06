@@ -118,9 +118,13 @@ struct WidgetControl<Intent: AppIntent>: View {
             }
             .contentShape(Rectangle())
         if isLive {
-            Button(intent: intent) { icon }
-                .buttonStyle(.plain)
-                .accessibilityLabel(label)
+            if #available(iOS 17.0, *) {
+                Button(intent: intent) { icon }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(label)
+            } else {
+                icon.accessibilityLabel(label)
+            }
         } else {
             icon.accessibilityLabel(label)
         }

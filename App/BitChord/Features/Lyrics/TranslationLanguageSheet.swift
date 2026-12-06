@@ -134,7 +134,7 @@ struct TranslationLanguageSheet: View {
         }
         .presentationDetents([.large])
         .presentationBackground(.regularMaterial)
-        .onChange(of: LanguageBundle.locale.identifier) { _, _ in
+        .onChange(of: LanguageBundle.locale.identifier) { _ in
             choices = TranslationLanguageChoices(locale: LanguageBundle.locale)
         }
         // A container: without this the identifier lands on every child and hides theirs.

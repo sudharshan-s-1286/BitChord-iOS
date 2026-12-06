@@ -36,10 +36,19 @@ struct RootTabView: View {
                 // The tabs stay drawn under the player, so pulling it down shows them.
                 .presentationBackground(.clear)
         }
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom }) {
-            router.nowPlaying.travel = $0
-        }
-        .onChange(of: player.currentSong == nil) { _, nothingLoaded in
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear {
+                        router.nowPlaying.travel = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+                    }
+                    .onChange(of: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom) { value in
+                        router.nowPlaying.travel = value
+                    }
+            }
+            .ignoresSafeArea()
+        )
+        .onChange(of: player.currentSong == nil) { nothingLoaded in
             // The queue was cleared under an open player.
             if nothingLoaded { router.nowPlaying.close() }
         }
@@ -170,8 +179,8 @@ private struct BottomAccessory: View {
             }
         }
         .padding(.bottom, player.currentSong == nil && player.notice == nil ? 0 : 8)
-        .animation(.spring(duration: 0.3), value: player.notice?.id)
-        .animation(.spring(duration: 0.3), value: player.currentSong == nil)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: player.notice?.id)
+        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: player.currentSong == nil)
     }
 }
 

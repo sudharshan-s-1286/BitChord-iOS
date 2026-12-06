@@ -371,7 +371,7 @@ struct SettingsChoiceSheet<Value: Hashable>: View {
                     }
                 }
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBasedOnSize()
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

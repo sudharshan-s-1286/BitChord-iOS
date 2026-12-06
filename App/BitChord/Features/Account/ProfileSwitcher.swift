@@ -93,7 +93,7 @@ struct AccountProfileSelector: View {
             }
             .padding(.bottom, 12)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .scrollBounceBasedOnSize()
     }
 }
 

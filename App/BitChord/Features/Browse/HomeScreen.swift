@@ -118,7 +118,7 @@ struct HomeScreen: View {
                 ShelfCardsSkeleton()
             }
         }
-        .onChange(of: feed.loadingMore) { _, busy in
+        .onChange(of: feed.loadingMore) { busy in
             // A page that settled with the tail still on screen asks for the next one straight
             // away (HomeScreen.kt restarts its check on `loadingMore`). Only with the tail in view:
             // asking whenever a page settled would walk the whole feed with the reader at the top.

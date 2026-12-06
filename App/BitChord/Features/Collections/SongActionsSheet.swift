@@ -54,7 +54,7 @@ struct SongActionsSheet: View {
                 .padding(.top, 12)
                 .padding(.bottom, 24)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBasedOnSize()
             .presentationBackground { TintedSheetBackground(artwork: song.thumbnailUrl, palette: palette) }
             .presentationDragIndicator(.visible)
             .tint(palette.accentColor)

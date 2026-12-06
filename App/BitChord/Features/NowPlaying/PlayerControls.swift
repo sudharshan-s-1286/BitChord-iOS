@@ -73,7 +73,7 @@ struct PlayerThinSlider: View {
                         onEnd()
                     }
             )
-            .onChange(of: touching) { _, now in
+            .onChange(of: touching) { now in
                 guard !now, dragging else { return }
                 dragging = false
                 onCancel()
@@ -165,7 +165,7 @@ struct PlayerScrubberView: View {
             player.seek(to: min(target, duration))
         }
         .accessibilityIdentifier("nowPlaying.scrubber")
-        .onChange(of: player.position) { _, position in
+        .onChange(of: player.position) { position in
             scrub.positionDidChange(position, duration: duration)
         }
         .onChange(of: player.currentSong?.id) {
@@ -277,7 +277,7 @@ struct PlayerTransportRow: View {
                     } label: {
                         Image(systemName: isPlaying ? AppSymbol.pause : AppSymbol.play)
                             .font(.system(size: play))
-                            .contentTransition(.symbolEffect(.replace))
+                            .symbolReplaceTransition()
                             .frame(width: touch, height: touch)
                     }
                     .accessibilityLabel(isPlaying ? L10n.pause : L10n.play)
@@ -428,7 +428,7 @@ struct PlayerCircleGlyph: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 16, weight: .semibold))
-            .contentTransition(.symbolEffect(.replace))
+            .symbolReplaceTransition()
             .foregroundStyle(.white)
             .frame(width: 34, height: 34)
             .background(Circle().fill(Color.white.opacity(active ? 0.34 : 0.18)))
@@ -623,7 +623,7 @@ private struct PillSegment: View {
             HStack(spacing: 4) {
                 Image(systemName: symbol)
                     .font(.system(size: 19, weight: .medium))
-                    .contentTransition(.symbolEffect(.replace))
+                    .symbolReplaceTransition()
                 if let trailing {
                     Text(trailing).font(.footnote.weight(.bold))
                 }
@@ -745,20 +745,20 @@ struct PlayerMarqueeText: View {
             .background {
                 GeometryReader { proxy in
                     Color.clear.onAppear { boxWidth = proxy.size.width }
-                        .onChange(of: proxy.size.width) { _, width in boxWidth = width }
+                        .onChange(of: proxy.size.width) { width in boxWidth = width }
                 }
             }
             .background {
                 Text(text).font(font).lineLimit(1).fixedSize().hidden()
                     .background(GeometryReader { proxy in
                         Color.clear.onAppear { textWidth = proxy.size.width }
-                            .onChange(of: proxy.size.width) { _, width in textWidth = width }
+                            .onChange(of: proxy.size.width) { width in textWidth = width }
                     })
             }
             .clipped()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text)
-            .onChange(of: overflowing, initial: true) { _, value in onOverflowChange(value) }
+            .onChange(of: overflowing) { value in onOverflowChange(value) }
             .task(id: "\(text)|\(scrolls)|\(textWidth)|\(startDelay)") {
                 offset = 0
                 guard scrolls else { return }

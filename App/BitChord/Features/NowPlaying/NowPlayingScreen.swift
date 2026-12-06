@@ -39,7 +39,7 @@ struct NowPlayingScreen: View {
                 if let song = player.currentSong {
                     if NowPlayingLayout.isLandscape(proxy.size) {
                         LandscapePlayer(song: song, model: model, size: proxy.size)
-                            .safeAreaPadding(proxy.safeAreaInsets)
+                            .safeAreaPaddingCompat(proxy.safeAreaInsets)
                     } else {
                         PortraitPlayer(song: song, model: model, size: proxy.size, insets: proxy.safeAreaInsets)
                     }
@@ -67,7 +67,7 @@ struct NowPlayingScreen: View {
         }
         .environment(model.lyrics)
         .environment(lyricsShare)
-        .onChange(of: router.sheet) { _, sheet in
+        .onChange(of: router.sheet) { sheet in
             // A sheet the app asks for while the player is up (the song menu's "Add to playlist",
             // "Lyrics offset") would be presented under the player and never seen: it replaces the
             // player's own sheet instead, as it replaces the song menu everywhere else.
@@ -75,7 +75,7 @@ struct NowPlayingScreen: View {
             router.sheet = nil
             model.sheet = .app(sheet)
         }
-        .onChange(of: lyricsShare.request?.id) {
+        .onChange(of: lyricsShare.request?.id) { _ in
             // Share hands the passage over the moment it is confirmed: the sheet is drawn over the
             // panel, so backing out of it leaves the lyrics underneath exactly where they were.
             if lyricsShare.request != nil { model.sheet = .lyricsShare }
@@ -86,7 +86,10 @@ struct NowPlayingScreen: View {
         }
         // The lyrics were looked up when the track started (``CurrentTrackLyrics``, the app's);
         // the player only reads them, so reopening it finds them loaded.
-        .onChange(of: ObjectIdentifier(app.currentLyrics), initial: true) {
+        .onAppear {
+            model.attachLyrics(app.currentLyrics)
+        }
+        .onChange(of: ObjectIdentifier(app.currentLyrics)) { _ in
             model.attachLyrics(app.currentLyrics)
         }
         .task(id: PlayerArtworkLoader.url(for: player.currentSong)) {
@@ -125,15 +128,21 @@ struct NowPlayingScreen: View {
                 try? await Task.sleep(for: .seconds(2))
             }
         }
-        .onChange(of: player.currentSong?.id) {
+        .onChange(of: player.currentSong?.id) { _ in
             model.trackDidChange()
         }
         // Initial too: opened mid-track, the stream already playing is what an upgrade is judged
         // against.
-        .onChange(of: player.currentStream, initial: true) { _, stream in
+        .onAppear {
+            model.streamDidChange(player.currentStream, entry: player.currentSong?.queueEntryId)
+        }
+        .onChange(of: player.currentStream) { stream in
             model.streamDidChange(stream, entry: player.currentSong?.queueEntryId)
         }
-        .onChange(of: model.panes.lyricsOpen, initial: true) { _, open in
+        .onAppear {
+            UIApplication.shared.isIdleTimerDisabled = model.panes.lyricsOpen
+        }
+        .onChange(of: model.panes.lyricsOpen) { open in
             // Lyrics are read continuously: hold off the screen timeout while they're up.
             UIApplication.shared.isIdleTimerDisabled = open
             // A pick belongs to the panel and its bar: leaving the lyrics takes both away, and the
@@ -321,10 +330,19 @@ private struct PortraitPlayer: View {
                         .frame(maxWidth: NowPlayingLayout.maxWidth)
                         .padding(.horizontal, NowPlayingLayout.gutter)
                         .padding(.top, 8)
-                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-                            let base = (height - spread).rounded()
-                            if abs(base - deckBase) > 0.5 { deckBase = base }
-                        }
+                        .background(
+                            GeometryReader { geo in
+                                Color.clear
+                                    .onAppear {
+                                        let base = (geo.size.height - spread).rounded()
+                                        if abs(base - deckBase) > 0.5 { deckBase = base }
+                                    }
+                                    .onChange(of: geo.size.height) { height in
+                                        let base = (height - spread).rounded()
+                                        if abs(base - deckBase) > 0.5 { deckBase = base }
+                                    }
+                            }
+                        )
                         // Back on the artwork with the deck away, it arrives at its full height and
                         // fades up instead: the sleeve sizes itself against the deck's room, and
                         // sliding the deck up under it squeezed the artwork over the whole trip.
@@ -355,11 +373,14 @@ private struct PortraitPlayer: View {
         .overlayPreferenceValue(ArtworkSlotKey.self) { slots in
             artworkOverlay(slots, main: main, hero: hero)
         }
-        .onChange(of: heroMode, initial: true) { _, now in
+        .onAppear {
+            router.nowPlaying.reportBanner(heroMode)
+        }
+        .onChange(of: heroMode) { now in
             router.nowPlaying.reportBanner(now)
         }
         // A trip starting locks in the layout on screen at that moment.
-        .onChange(of: router.nowPlaying.isMoving) { _, moving in
+        .onChange(of: router.nowPlaying.isMoving) { moving in
             if moving { router.nowPlaying.reportBanner(heroMode) }
         }
         .task(id: deckShown) {
@@ -377,19 +398,22 @@ private struct PortraitPlayer: View {
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
             if UIAccessibility.isVoiceOverRunning { model.setLyricsControls(open: true) }
         }
-        .onChange(of: artworkDragging) { _, now in
+        .onChange(of: artworkDragging) { now in
             if !now { cancelArtworkDrag() }
         }
-        .onChange(of: dismissDragging) { _, now in
+        .onChange(of: dismissDragging) { now in
             if !now { router.nowPlaying.abandonHold(settlingOpen: true) }
         }
         // The banner settles — and stays settled — once the cover has loaded or the clip has
         // painted a frame (NowPlayingScreen.kt's `LaunchedEffect(art.loaded, canvasRendered)`).
         // Fed from both so a clip that drops out does not fold the banner back into the sleeve.
-        .onChange(of: model.artwork.loaded, initial: true) { _, loaded in
+        .onAppear {
+            model.hero.settle(artworkLoaded: model.artwork.loaded, canvasRendered: model.canvas.rendered)
+        }
+        .onChange(of: model.artwork.loaded) { loaded in
             model.hero.settle(artworkLoaded: loaded, canvasRendered: model.canvas.rendered)
         }
-        .onChange(of: model.canvas.rendered, initial: true) { _, rendered in
+        .onChange(of: model.canvas.rendered) { rendered in
             model.hero.settle(artworkLoaded: model.artwork.loaded, canvasRendered: rendered)
         }
     }
@@ -491,9 +515,18 @@ private struct PortraitPlayer: View {
         Color.clear
             .frame(width: side, height: side)
             .artworkSlot(.card)
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .named(Self.space)) }) { frame in
-                if frame != sleeveFrame { sleeveFrame = frame }
-            }
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear {
+                            let frame = geo.frame(in: .named(Self.space))
+                            if frame != sleeveFrame { sleeveFrame = frame }
+                        }
+                        .onChange(of: geo.frame(in: .named(Self.space))) { frame in
+                            if frame != sleeveFrame { sleeveFrame = frame }
+                        }
+                }
+            )
             .overlay(alignment: .bottom) { skipHint(side: side) }
     }
 

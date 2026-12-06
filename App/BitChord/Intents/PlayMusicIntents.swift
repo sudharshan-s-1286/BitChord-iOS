@@ -74,6 +74,8 @@ struct NothingPlayedError: Error, CustomLocalizedStringResourceConvertible {
     }
 }
 
+@available(iOS 16.4, *)
+@available(iOS 16.4, *)
 struct BitChordShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(

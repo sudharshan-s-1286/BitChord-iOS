@@ -45,7 +45,10 @@ struct PlayerMeshBackdrop: View {
             .overlay(PlayerScrimGradient(stops: ArtworkMeshBackdropStyle.scrimStops))
         }
         .accessibilityHidden(true)
-        .onChange(of: mesh, initial: true) { _, next in
+        .onAppear {
+            fade.receive(mesh, at: Date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
+        }
+        .onChange(of: mesh) { next in
             fade.receive(next, at: Date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)
         }
         .task(id: fade.incoming?.id) {
@@ -191,7 +194,13 @@ struct PlayerLegacyMeshBackdrop: View {
         .overlay(PlayerScrimGradient(stops: MeshGradientLayout.scrimStops))
         .animation(reduceMotion ? nil : .easeInOut(duration: MeshGradientMotion.colorFadeDuration), value: palette)
         .accessibilityHidden(true)
-        .onChange(of: trackKey, initial: true) {
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: MeshGradientMotion.defaultDriftDuration)) {
+                phase += MeshGradientMotion.driftRadians
+            }
+        }
+        .onChange(of: trackKey) { _ in
             guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: MeshGradientMotion.defaultDriftDuration)) {
                 phase += MeshGradientMotion.driftRadians

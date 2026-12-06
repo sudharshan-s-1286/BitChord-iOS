@@ -84,7 +84,7 @@ struct SettingsScreen: View {
             .settingsGroupList()
             // What is left after a keystroke is a different list, and the offset the last one was
             // scrolled to means nothing in it.
-            .onChange(of: query) { _, _ in
+            .onChange(of: query) { _ in
                 if let first = groups.first { proxy.scrollTo(first.id, anchor: .top) }
             }
         }

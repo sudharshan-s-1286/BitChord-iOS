@@ -57,9 +57,18 @@ struct MiniPlayer: View {
             ArtworkImage(song: song, pixels: ArtworkSize.row)
                 .frame(width: 40, height: 40)
                 .opacity(router.nowPlaying.coversMiniArt ? 0 : 1)
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { rect in
-                    router.nowPlaying.reportMiniArt(MiniArt(rect: rect, corner: AppTheme.artCorner), on: tab)
-                }
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear {
+                                let rect = geo.frame(in: .global)
+                                router.nowPlaying.reportMiniArt(MiniArt(rect: rect, corner: AppTheme.artCorner), on: tab)
+                            }
+                            .onChange(of: geo.frame(in: .global)) { rect in
+                                router.nowPlaying.reportMiniArt(MiniArt(rect: rect, corner: AppTheme.artCorner), on: tab)
+                            }
+                    }
+                )
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(song.title)
@@ -117,7 +126,7 @@ struct MiniPlayer: View {
             router.nowPlaying.open()
         }
         .gesture(drag)
-        .onChange(of: dragging) { _, now in
+        .onChange(of: dragging) { now in
             guard !now, let cancelled = axis else { return }
             cancelDrag(cancelled)
         }
@@ -176,7 +185,7 @@ struct MiniPlayer: View {
                 defer { axis = nil; slop = nil }
                 switch axis {
                 case .swipe:
-                    withAnimation(.spring(duration: 0.25)) { dragOffset = 0 }
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { dragOffset = 0 }
                     perform(MiniPlayerSwipe.action(
                         forTranslation: value.translation.width,
                         verticalTranslation: value.translation.height,
@@ -199,7 +208,7 @@ struct MiniPlayer: View {
             withAnimation(PlayerDockMotion.liftSpringBack) { lift = 0 }
             router.nowPlaying.abandonHold()
         case .swipe:
-            withAnimation(.spring(duration: 0.25)) { dragOffset = 0 }
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) { dragOffset = 0 }
         case .scroll:
             break
         }

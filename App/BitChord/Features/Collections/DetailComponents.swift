@@ -46,8 +46,15 @@ struct CollectionsListBottomInset: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { reported = $0 }
-            .contentMargins(.bottom, detailBottomInset(bottomInset: reported, isPlaying: player.currentSong != nil),
+            .background(
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { reported = geo.safeAreaInsets.bottom }
+                        .onChange(of: geo.safeAreaInsets.bottom) { reported = $0 }
+                }
+                .ignoresSafeArea()
+            )
+            .contentMarginsCompat(.bottom, detailBottomInset(bottomInset: reported, isPlaying: player.currentSong != nil),
                             for: .scrollContent)
     }
 }
@@ -412,7 +419,7 @@ struct CollectionsSongRow: View {
         Image(systemName: isPlaying ? "waveform" : AppSymbol.play)
             .font(.system(size: size, weight: .semibold))
             .foregroundStyle(activeTint)
-            .symbolEffect(.variableColor.iterative, isActive: isPlaying)
+            .variableColorEffect(isActive: isPlaying)
             .accessibilityLabel(L10n.nowPlaying)
     }
 }

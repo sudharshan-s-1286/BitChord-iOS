@@ -551,9 +551,15 @@ struct FittedSheet: ViewModifier {
         ScrollView(.vertical) {
             content
                 .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                .background(
+                    GeometryReader { geo in
+                        Color.clear
+                            .onAppear { height = geo.size.height }
+                            .onChange(of: geo.size.height) { height = $0 }
+                    }
+                )
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .scrollBounceBasedOnSize()
         .scrollIndicators(.automatic)
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)

@@ -121,7 +121,7 @@ struct ArtistScreen: View {
         // Where the header sits against the page: past the foot of the artwork, its title is under
         // the bar and the bar takes it (MainActivity's `detailScrolled`). Read as geometry rather
         // than through a preference, which a scroll view does not re-send as it scrolls.
-        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named("artist")).minY }) { minY in
+        .background(GeometryReader { geo in Color.clear.onAppear { let v = geo.frame(in: .named("artist")).minY; guard artHeight > 0 else { return }; let now = -v > artHeight - 40; if now != headerCollapsed { headerCollapsed = now } }.onChange(of: geo.frame(in: .named("artist")).minY) { minY in guard artHeight > 0 else { return }; let now = -minY > artHeight - 40; if now != headerCollapsed { headerCollapsed = now } } })
             guard artHeight > 0 else { return }
             let now = -minY > artHeight - 40
             if now != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = now } }

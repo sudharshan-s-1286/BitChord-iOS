@@ -70,7 +70,7 @@ struct AccountScreen: View {
             }
         }
         .settingsGroupList()
-        .contentMargins(.bottom, 24, for: .scrollContent)
+        .contentMarginsCompat(.bottom, 24)
         .navigationTitle(L10n.accountScrobbling)
         .navigationBarTitleDisplayMode(.inline)
         .accountAlert($alert) { which in

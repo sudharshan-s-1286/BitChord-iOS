@@ -704,7 +704,7 @@ private struct Docked: ViewModifier {
             content
                 .frame(width: rect.width, height: rect.height)
                 #if DEBUG
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dock.probeShown[shape.role] = $0 }
+                .background(GeometryReader { geo in Color.clear.onAppear { dock.probeShown[shape.role] = geo.frame(in: .global) }.onChange(of: geo.frame(in: .global)) { dock.probeShown[shape.role] =                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dock.probeShown[shape.role] = $0 } } })
                 #endif
                 .modifier(BannerDissolve(share: shape.dissolves ? placed.dissolve : nil))
                 .clipShape(RoundedRectangle(cornerRadius: placed.corner, style: .continuous))
@@ -714,7 +714,7 @@ private struct Docked: ViewModifier {
                 .offset(placed.offset)
                 .position(x: rect.midX - origin.x, y: rect.midY - origin.y)
                 #if DEBUG
-                .onChange(of: rect, initial: true) { _, rect in
+                .onChange(of: rect) { rect in
                     dock.probeArt[shape.role] = rect
                     dock.probeOpen[shape.role] = window
                 }
@@ -727,7 +727,7 @@ private struct Docked: ViewModifier {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onChange(of: open, initial: true) { dock.layoutDidChange() }
+        .onChange(of: open) { dock.layoutDidChange() }
     }
 }
 
