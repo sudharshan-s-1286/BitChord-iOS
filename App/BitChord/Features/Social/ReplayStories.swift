@@ -1,5 +1,5 @@
 import BitChordCore
-import Observation
+import Perception
 import Replay
 import SwiftUI
 
@@ -11,7 +11,7 @@ import SwiftUI
 
 /// The story's clock and position, apart from any view so the mechanics can be tested.
 @MainActor
-@Observable
+@Perceptible
 final class ReplayStoryPlayer {
     let pages: [ReplayStoryPage]
     /// The card on screen.
@@ -117,41 +117,43 @@ struct ReplayStories: View {
     }
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            // Fitted rather than filled: whichever of width and height runs out first sets the
-            // size, and the rest is black — cropping would take the headline or the share button
-            // off the edge on exactly the phones most likely to run this.
-            GeometryReader { proxy in
-                let fitted = Self.fittedSize(in: proxy.size)
-                let scale = Self.canvasScale(forWidth: fitted.width)
-                // A story is a fixed canvas (Android's StoryFrame): its type sizes, the collage and
-                // the room each band gets are set against one phone-width card. On a frame
-                // narrower than that — a phone on its side, where the 9:16 card is ~220 pt wide —
-                // it is drawn at that width and shrunk to fit, rather than laid out again in a
-                // column its contents overflow into the share button.
-                stage
-                    .frame(width: fitted.width / scale, height: fitted.height / scale)
-                    .scaleEffect(scale)
-                    .frame(width: fitted.width, height: fitted.height)
-                    .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+        WithPerceptionTracking {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                // Fitted rather than filled: whichever of width and height runs out first sets the
+                // size, and the rest is black — cropping would take the headline or the share button
+                // off the edge on exactly the phones most likely to run this.
+                GeometryReader { proxy in
+                    let fitted = Self.fittedSize(in: proxy.size)
+                    let scale = Self.canvasScale(forWidth: fitted.width)
+                    // A story is a fixed canvas (Android's StoryFrame): its type sizes, the collage and
+                    // the room each band gets are set against one phone-width card. On a frame
+                    // narrower than that — a phone on its side, where the 9:16 card is ~220 pt wide —
+                    // it is drawn at that width and shrunk to fit, rather than laid out again in a
+                    // column its contents overflow into the share button.
+                    stage
+                        .frame(width: fitted.width / scale, height: fitted.height / scale)
+                        .scaleEffect(scale)
+                        .frame(width: fitted.width, height: fitted.height)
+                        .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                }
+                // The card's text is part of the picture, sized against the canvas; past this size the
+                // chrome's two lines ran into the headline under them.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
-            // The card's text is part of the picture, sized against the canvas; past this size the
-            // chrome's two lines ran into the headline under them.
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .statusBarHidden(false)
+            .preferredColorScheme(.dark)
+            .environment(\.colorScheme, .dark)
+            .task { await runClock() }
+            .onChange(of: share) { player.paused = share != nil }
+            .onChange(of: scenePhase) { updateSuspension() }
+            .onChange(of: voiceOver) { updateSuspension() }
+            .sheet(item: $share) { request in
+                ReplayShareSheet(summary: summary, periodLabel: periodLabel, holder: holder,
+                                 memberSince: memberSince, page: request.page)
+            }
+            .accessibilityAction(.escape) { onClose() }
         }
-        .statusBarHidden(false)
-        .preferredColorScheme(.dark)
-        .environment(\.colorScheme, .dark)
-        .task { await runClock() }
-        .onChange(of: share) { player.paused = share != nil }
-        .onChange(of: scenePhase) { updateSuspension() }
-        .onChange(of: voiceOver) { updateSuspension() }
-        .sheet(item: $share) { request in
-            ReplayShareSheet(summary: summary, periodLabel: periodLabel, holder: holder,
-                             memberSince: memberSince, page: request.page)
-        }
-        .accessibilityAction(.escape) { onClose() }
     }
 
     // MARK: Stage
@@ -262,57 +264,59 @@ private struct ReplayStoryChrome: View {
     let onClose: () -> Void
 
     var body: some View {
-        let count = player.pages.count
-        let current = player.current
-        let progress = player.progress
-        VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Button(action: onClose) {
-                    Image(systemName: AppSymbol.close)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+        WithPerceptionTracking {
+            let count = player.pages.count
+            let current = player.current
+            let progress = player.progress
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    Button(action: onClose) {
+                        Image(systemName: AppSymbol.close)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.closeReplay)
+                    .accessibilityIdentifier("replay.stories.close")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.closeReplay)
-                .accessibilityIdentifier("replay.stories.close")
-            }
-            .padding(.top, 2)
-            HStack(spacing: 4) {
-                ForEach(0..<count, id: \.self) { index in
-                    let fraction = index < current ? 1 : (index > current ? 0 : progress)
-                    Capsule()
-                        .fill(.white.opacity(0.28))
-                        .overlay(alignment: .leading) {
-                            GeometryReader { proxy in
-                                Capsule().fill(.white).frame(width: proxy.size.width * min(max(fraction, 0), 1))
+                .padding(.top, 2)
+                HStack(spacing: 4) {
+                    ForEach(0..<count, id: \.self) { index in
+                        let fraction = index < current ? 1 : (index > current ? 0 : progress)
+                        Capsule()
+                            .fill(.white.opacity(0.28))
+                            .overlay(alignment: .leading) {
+                                GeometryReader { proxy in
+                                    Capsule().fill(.white).frame(width: proxy.size.width * min(max(fraction, 0), 1))
+                                }
                             }
-                        }
-                        .frame(height: 2.5)
+                            .frame(height: 2.5)
+                    }
                 }
+                .accessibilityElement()
+                .accessibilityLabel("\(current + 1) / \(count)")
+                .accessibilityIdentifier("replay.stories.progress")
+                HStack(spacing: 7) {
+                    Text(title)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ReplayLogo(height: 17)
+                        .opacity(0.9)
+                    Text(verbatim: "BitChord")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .padding(.top, 14)
             }
-            .accessibilityElement()
-            .accessibilityLabel("\(current + 1) / \(count)")
-            .accessibilityIdentifier("replay.stories.progress")
-            HStack(spacing: 7) {
-                Text(title)
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                ReplayLogo(height: 17)
-                    .opacity(0.9)
-                Text(verbatim: "BitChord")
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .padding(.top, 14)
+            .padding(.horizontal, 20)
         }
-        .padding(.horizontal, 20)
     }
 }
 
@@ -331,40 +335,42 @@ private struct ReplayStoryCard: View {
     static let chromeHeight: CGFloat = 96
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        WithPerceptionTracking {
             VStack(alignment: .leading, spacing: 0) {
-                let headline = ReplayText.headline(page, summary: summary, periodLabel: periodLabel)
-                switch page {
-                case .intro: intro(headline)
-                case .minutes: minutes(headline)
-                case .songs: leaderboard(headline, rows: replaySongRows(for: summary), circular: false)
-                case .artists: leaderboard(headline, rows: replayArtistRows(for: summary), circular: true)
-                case .albums: leaderboard(headline, rows: replayAlbumRows(for: summary), circular: false)
-                case .genres: genres(headline)
-                case .habits: habits(headline)
-                case .summary: recap(headline)
+                VStack(alignment: .leading, spacing: 0) {
+                    let headline = ReplayText.headline(page, summary: summary, periodLabel: periodLabel)
+                    switch page {
+                    case .intro: intro(headline)
+                    case .minutes: minutes(headline)
+                    case .songs: leaderboard(headline, rows: replaySongRows(for: summary), circular: false)
+                    case .artists: leaderboard(headline, rows: replayArtistRows(for: summary), circular: true)
+                    case .albums: leaderboard(headline, rows: replayAlbumRows(for: summary), circular: false)
+                    case .genres: genres(headline)
+                    case .habits: habits(headline)
+                    case .summary: recap(headline)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                HStack {
+                    Spacer()
+                    Button(action: onShare) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(.white.opacity(0.18)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.shareMyReplay)
+                    .accessibilityIdentifier("replay.stories.share")
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            HStack {
-                Spacer()
-                Button(action: onShare) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(Circle().fill(.white.opacity(0.18)))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.shareMyReplay)
-                .accessibilityIdentifier("replay.stories.share")
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, Self.chromeHeight)
+            .padding(.bottom, 18)
+            .foregroundStyle(.white)
+            .accessibilityElement(children: .contain)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, Self.chromeHeight)
-        .padding(.bottom, 18)
-        .foregroundStyle(.white)
-        .accessibilityElement(children: .contain)
     }
 
     // MARK: Cards
@@ -526,14 +532,16 @@ struct ReplayHeadline: View {
     let runs: [ReplayHeadlineRun]
 
     var body: some View {
-        runs.reduce(Text(verbatim: "")) { text, run in
-            text + Text(verbatim: run.text)
-                .font(.system(size: 30, weight: run.bold ? .heavy : .semibold))
-                .foregroundColor(run.bold ? .white : .white.opacity(0.62))
+        WithPerceptionTracking {
+            runs.reduce(Text(verbatim: "")) { text, run in
+                text + Text(verbatim: run.text)
+                    .font(.system(size: 30, weight: run.bold ? .heavy : .semibold))
+                    .foregroundColor(run.bold ? .white : .white.opacity(0.62))
+            }
+            .lineSpacing(3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
         }
-        .lineSpacing(3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -564,33 +572,35 @@ struct ReplayCollage: View {
     ]
 
     var body: some View {
-        let (covers, faces) = Self.pieces(summary)
-        if !covers.isEmpty || !faces.isEmpty {
-            GeometryReader { proxy in
-                let w = proxy.size.width, h = proxy.size.height
-                // Scaled down with a short frame so every piece stays inside the box.
-                let scale = min(1, h / 300)
-                ZStack(alignment: .topLeading) {
-                    ForEach(Array(covers.enumerated()), id: \.offset) { index, url in
-                        let spot = Self.squares[index]
-                        ReplayCover(url: url, fallbackText: "", size: spot.size * scale,
-                                    shape: RoundedRectangle(cornerRadius: 4, style: .continuous), pixels: ArtworkSize.card, elevated: true)
-                            .rotationEffect(.degrees(spot.angle))
-                            .offset(x: w * spot.x, y: h * spot.y)
+        WithPerceptionTracking {
+            let (covers, faces) = Self.pieces(summary)
+            if !covers.isEmpty || !faces.isEmpty {
+                GeometryReader { proxy in
+                    let w = proxy.size.width, h = proxy.size.height
+                    // Scaled down with a short frame so every piece stays inside the box.
+                    let scale = min(1, h / 300)
+                    ZStack(alignment: .topLeading) {
+                        ForEach(Array(covers.enumerated()), id: \.offset) { index, url in
+                            let spot = Self.squares[index]
+                            ReplayCover(url: url, fallbackText: "", size: spot.size * scale,
+                                        shape: RoundedRectangle(cornerRadius: 4, style: .continuous), pixels: ArtworkSize.card, elevated: true)
+                                .rotationEffect(.degrees(spot.angle))
+                                .offset(x: w * spot.x, y: h * spot.y)
+                        }
+                        ForEach(Array(faces.enumerated()), id: \.offset) { index, url in
+                            let spot = Self.circles[index]
+                            ReplayCover(url: url, fallbackText: "", size: spot.size * scale, shape: Circle(),
+                                        pixels: ArtworkSize.card, elevated: true)
+                                .offset(x: w * spot.x, y: h * spot.y)
+                        }
                     }
-                    ForEach(Array(faces.enumerated()), id: \.offset) { index, url in
-                        let spot = Self.circles[index]
-                        ReplayCover(url: url, fallbackText: "", size: spot.size * scale, shape: Circle(),
-                                    pixels: ArtworkSize.card, elevated: true)
-                            .offset(x: w * spot.x, y: h * spot.y)
-                    }
+                    .frame(width: w, height: h, alignment: .topLeading)
                 }
-                .frame(width: w, height: h, alignment: .topLeading)
+                .frame(maxWidth: .infinity)
+                .frame(height: 300)
+                .environment(\.layoutDirection, .leftToRight)
+                .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 300)
-            .environment(\.layoutDirection, .leftToRight)
-            .accessibilityHidden(true)
         }
     }
 }

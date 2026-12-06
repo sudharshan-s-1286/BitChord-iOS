@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import Foundation
 import InnerTube
@@ -13,7 +14,7 @@ import InnerTube
 /// spinner is only for something genuinely new. Every request carries an id; an answer to anything
 /// but the newest is dropped, whether it succeeded or failed.
 @MainActor
-@Observable
+@Perceptible
 final class SearchModel {
     /// What is in the field.
     private(set) var query = ""
@@ -31,15 +32,15 @@ final class SearchModel {
     /// Bumped for every new request, so the list returns to the top.
     private(set) var scrollResetTrigger = 0
 
-    @ObservationIgnored var catalog: BrowseCatalog?
-    @ObservationIgnored private var searchSubmitted = false
-    @ObservationIgnored private var newestRequestId = 0
-    @ObservationIgnored private var session: Session?
-    @ObservationIgnored private var cache = SearchCache(capacity: SearchModel.cacheEntries)
-    @ObservationIgnored private var suggestTask: Task<Void, Never>?
-    @ObservationIgnored private var typeaheadTask: Task<Void, Never>?
-    @ObservationIgnored private let suggestDelay: Duration
-    @ObservationIgnored private let typeaheadDelay: Duration
+    @PerceptionIgnored var catalog: BrowseCatalog?
+    @PerceptionIgnored private var searchSubmitted = false
+    @PerceptionIgnored private var newestRequestId = 0
+    @PerceptionIgnored private var session: Session?
+    @PerceptionIgnored private var cache = SearchCache(capacity: SearchModel.cacheEntries)
+    @PerceptionIgnored private var suggestTask: Task<Void, Never>?
+    @PerceptionIgnored private var typeaheadTask: Task<Void, Never>?
+    @PerceptionIgnored private let suggestDelay: Duration
+    @PerceptionIgnored private let typeaheadDelay: Duration
 
     /// `SUGGEST_DEBOUNCE_MS`: long enough that "cold" isn't four lookups, short enough that the
     /// list is up before the next letter.

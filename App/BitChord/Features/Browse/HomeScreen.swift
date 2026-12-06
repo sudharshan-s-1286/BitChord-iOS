@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import InnerTube
 import PlaybackQueue
@@ -24,76 +25,78 @@ struct HomeScreen: View {
     @State private var onScreen: Set<String> = []
 
     var body: some View {
-        let state = feed.state
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !model.accounts.isSignedIn {
-                        SignInBanner { model.router.present(.googleSignIn) }
-                            .padding(.bottom, 8)
-                    }
-                    // Each state gets a container of its own. The shell's version switched states
-                    // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
-                    // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
-                    // rows it already had and Home stayed on its skeleton over a loaded feed.
-                    switch state {
-                    case .loading:
-                        VStack(alignment: .leading, spacing: 0) {
-                            if feed.recentlyPlayedLoading {
-                                RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: proxy.size.width)
-                                // Recents owns the leading layout while it loads, so the feed
-                                // behind it starts with ordinary shelves rather than a hero.
-                                FeedSkeleton(firstIsHero: false, width: proxy.size.width)
-                            } else {
-                                FeedSkeleton(width: proxy.size.width)
-                            }
+        WithPerceptionTracking {
+            let state = feed.state
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !model.accounts.isSignedIn {
+                            SignInBanner { model.router.present(.googleSignIn) }
+                                .padding(.bottom, 8)
                         }
-                        .transition(.opacity)
-                    case .error(let message):
-                        BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
-                        // The feed needs a connection; what's already on the device doesn't.
-                        Button(DownloadsText.offlineBackup) { model.router.open(.offlineBackup) }
-                            .buttonStyle(.borderedProminent)
-                            .buttonBorderShape(.capsule)
-                            .frame(maxWidth: .infinity)
-                            .accessibilityIdentifier("home.offlineBackup")
-                    case .success(let shelves):
-                        shelfList(shelves, width: proxy.size.width)
+                        // Each state gets a container of its own. The shell's version switched states
+                        // inside one LazyVStack, skeletons as `ForEach(0..<4, id: \.self)` and shelves as
+                        // `ForEach(…, id: \.offset)`: the same ids, so the lazy stack kept the skeleton
+                        // rows it already had and Home stayed on its skeleton over a loaded feed.
+                        switch state {
+                        case .loading:
+                            VStack(alignment: .leading, spacing: 0) {
+                                if feed.recentlyPlayedLoading {
+                                    RecentsSkeleton(listLayout: settings.homeRecentsViewType == .list, width: proxy.size.width)
+                                    // Recents owns the leading layout while it loads, so the feed
+                                    // behind it starts with ordinary shelves rather than a hero.
+                                    FeedSkeleton(firstIsHero: false, width: proxy.size.width)
+                                } else {
+                                    FeedSkeleton(width: proxy.size.width)
+                                }
+                            }
+                            .transition(.opacity)
+                        case .error(let message):
+                            BrowseMessage(message: message, actionTitle: L10n.retry) { reload() }
+                            // The feed needs a connection; what's already on the device doesn't.
+                            Button(DownloadsText.offlineBackup) { model.router.open(.offlineBackup) }
+                                .buttonStyle(.borderedProminent)
+                                .buttonBorderShape(.capsule)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityIdentifier("home.offlineBackup")
+                        case .success(let shelves):
+                            shelfList(shelves, width: proxy.size.width)
+                        }
                     }
+                    .padding(.bottom, 16)
                 }
-                .padding(.bottom, 16)
+                .refreshable {
+                    await feed.refresh(model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
+                }
             }
-            .refreshable {
-                await feed.refresh(model.repository, listener: model.accounts.listenerKey, signedIn: model.accounts.isSignedIn)
+            .navigationTitle(L10n.listenNow)
+            .navigationBarTitleDisplayMode(.large)
+            .task {
+                #if DEBUG
+                if BrowseDebugLaunch.take("explore") != nil || BrowseDebugLaunch.target == "moodGenre" {
+                    model.router.select(.explore)
+                } else if let query = BrowseDebugLaunch.take("search:") {
+                    model.router.select(.search)
+                    model.router.pendingSearch = AppRouter.PendingSearch(query: query, play: false)
+                } else if BrowseDebugLaunch.target?.hasPrefix("typing:") == true {
+                    model.router.select(.search)
+                } else if BrowseDebugLaunch.take("recents") != nil {
+                    for song in BrowseDebugLaunch.sampleRecents { model.searchHistory.record(SearchHistoryEntity(song: song)) }
+                    model.searchHistory.record(SearchHistoryEntity(item: BrowseItem(
+                        browseId: "UC_kRDKYrUlrbtrSiyu5Tflg", title: "Daft Punk", subtitle: "", thumbnailUrl: nil, type: .artist)))
+                    model.router.select(.search)
+                }
+                #endif
             }
-        }
-        .navigationTitle(L10n.listenNow)
-        .navigationBarTitleDisplayMode(.large)
-        .task {
-            #if DEBUG
-            if BrowseDebugLaunch.take("explore") != nil || BrowseDebugLaunch.target == "moodGenre" {
-                model.router.select(.explore)
-            } else if let query = BrowseDebugLaunch.take("search:") {
-                model.router.select(.search)
-                model.router.pendingSearch = AppRouter.PendingSearch(query: query, play: false)
-            } else if BrowseDebugLaunch.target?.hasPrefix("typing:") == true {
-                model.router.select(.search)
-            } else if BrowseDebugLaunch.take("recents") != nil {
-                for song in BrowseDebugLaunch.sampleRecents { model.searchHistory.record(SearchHistoryEntity(song: song)) }
-                model.searchHistory.record(SearchHistoryEntity(item: BrowseItem(
-                    browseId: "UC_kRDKYrUlrbtrSiyu5Tflg", title: "Daft Punk", subtitle: "", thumbnailUrl: nil, type: .artist)))
-                model.router.select(.search)
+            .task(id: model.accounts.listenerKey) {
+                // A different listener (sign-in, profile switch, sign-out) gets their own feed.
+                guard !feed.isLoaded(for: model.accounts.listenerKey) else { return }
+                reload()
             }
-            #endif
+            // A container: without this the screen identifier lands on every child and hides theirs.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("screen.home")
         }
-        .task(id: model.accounts.listenerKey) {
-            // A different listener (sign-in, profile switch, sign-out) gets their own feed.
-            guard !feed.isLoaded(for: model.accounts.listenerKey) else { return }
-            reload()
-        }
-        // A container: without this the screen identifier lands on every child and hides theirs.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("screen.home")
     }
 
     private func shelfList(_ shelves: [HomeShelf], width: CGFloat) -> some View {
@@ -185,37 +188,39 @@ struct SignInBanner: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // Side by side as on Android; at the accessibility text sizes the button drops under the
-        // text, or the pair runs off the screen's edge.
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L10n.signInYoutubeMusic)
-                    .font(BrowseFont.title)
-                    .foregroundStyle(.primary)
-                Text(L10n.personalizedRecommendations)
-                    .font(BrowseFont.body)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+        WithPerceptionTracking {
+            // Side by side as on Android; at the accessibility text sizes the button drops under the
+            // text, or the pair runs off the screen's edge.
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L10n.signInYoutubeMusic)
+                        .font(BrowseFont.title)
+                        .foregroundStyle(.primary)
+                    Text(L10n.personalizedRecommendations)
+                        .font(BrowseFont.body)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button(L10n.signIn, action: onSignIn)
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button(L10n.signIn, action: onSignIn)
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .onTapGesture(perform: onSignIn)
+            .padding(.horizontal, BrowseMetrics.gutter)
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onSignIn() }
+            .accessibilityIdentifier("home.signInBanner")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .onTapGesture(perform: onSignIn)
-        .padding(.horizontal, BrowseMetrics.gutter)
-        .padding(.vertical, 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onSignIn() }
-        .accessibilityIdentifier("home.signInBanner")
     }
 }
 
@@ -226,20 +231,22 @@ struct BrowseMessage: View {
     var action: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text(message)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
+        WithPerceptionTracking {
+            VStack(spacing: 16) {
+                Text(message)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                if let actionTitle, let action {
+                    Button(actionTitle, action: action)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                }
             }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, BrowseMetrics.gutter + 12)
+            .padding(.vertical, 48)
+            .accessibilityIdentifier("browse.message")
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, BrowseMetrics.gutter + 12)
-        .padding(.vertical, 48)
-        .accessibilityIdentifier("browse.message")
     }
 }

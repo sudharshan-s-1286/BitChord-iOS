@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import CryptoKit
 import ImageIO
@@ -380,37 +381,39 @@ struct ArtworkImage: View {
     @State private var keepsImage = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        // The plate sets the size; everything else is an overlay proposed that same size.
-        Rectangle()
-            .fill(Color(.secondarySystemFill))
-            .overlay {
-                if let shown = currentImage {
-                    Image(uiImage: shown)
-                        .resizable()
-                        .aspectRatio(contentMode: contentMode)
-                        .transition(.opacity)
-                } else {
-                    Image(systemName: placeholderSymbol)
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+        WithPerceptionTracking {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            // The plate sets the size; everything else is an overlay proposed that same size.
+            Rectangle()
+                .fill(Color(.secondarySystemFill))
+                .overlay {
+                    if let shown = currentImage {
+                        Image(uiImage: shown)
+                            .resizable()
+                            .aspectRatio(contentMode: contentMode)
+                            .transition(.opacity)
+                    } else {
+                        Image(systemName: placeholderSymbol)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
                 }
-            }
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-            .task(id: url) {
-                guard let url else {
-                    if !keepsImage { image = nil }
-                    return
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .task(id: url) {
+                    guard let url else {
+                        if !keepsImage { image = nil }
+                        return
+                    }
+                    if loadedURL == url, image != nil { return }
+                    let fetched = await ArtworkImageCache.shared.image(for: url, pixels: pixels)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        image = fetched
+                        loadedURL = url
+                    }
                 }
-                if loadedURL == url, image != nil { return }
-                let fetched = await ArtworkImageCache.shared.image(for: url, pixels: pixels)
-                guard !Task.isCancelled else { return }
-                withAnimation(.easeOut(duration: 0.2)) {
-                    image = fetched
-                    loadedURL = url
-                }
-            }
+        }
     }
 
     /// The loaded image, or one already in memory so a reused row never flashes its placeholder.

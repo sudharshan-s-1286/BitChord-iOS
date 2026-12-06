@@ -136,7 +136,12 @@ private extension View {
     func widgetBackground<Background: View>(_ canvas: WidgetCanvas, @ViewBuilder _ background: () -> Background) -> some View {
         switch canvas {
         case .widgetKit:
-            containerBackground(for: .widget) { background() }
+            if #available(iOS 17.0, *) {
+                containerBackground(for: .widget) { background() }
+            } else {
+                // WidgetKit's container background is iOS 17+; iOS 16 widgets draw it themselves.
+                self.background { background() }
+            }
         case .inline:
             self.background { background() }
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))

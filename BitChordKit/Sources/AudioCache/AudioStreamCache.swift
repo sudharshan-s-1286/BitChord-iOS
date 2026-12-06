@@ -1,6 +1,6 @@
 @preconcurrency import AVFoundation
 import Foundation
-import Observation
+import Perception
 import BitChordCore
 
 // Ports playback/AudioCache.kt (the object the rest of the app talks to).
@@ -431,7 +431,7 @@ public final class AudioStreamCache: Sendable {
     public func followLimit(of settings: AppSettings) -> Task<Void, Never> {
         let (changes, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         @MainActor func current() -> Int64 {
-            withObservationTracking { settings.audioCacheLimitBytes } onChange: { continuation.yield() }
+            withPerceptionTracking { settings.audioCacheLimitBytes } onChange: { continuation.yield() }
         }
         let first = current()
         return Task { @MainActor [weak self] in

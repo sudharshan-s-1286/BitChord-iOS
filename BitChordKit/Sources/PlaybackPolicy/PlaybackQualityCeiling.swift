@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 import BitChordCore
 
 // Ports the per-network quality ceiling: AppSettings.effectiveAudioQuality + meteredConnection and
@@ -20,14 +20,14 @@ import BitChordCore
 ///
 /// With "Low" on cellular, the request is YouTube-only and capped at 64 kbps, which is what the
 /// stats line then measures ("… · 48 kbps" to "… · 64 kbps" depending on the rung YouTube offers).
-public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
+public final class PlaybackQualityCeiling: Perceptible, @unchecked Sendable {
     private let network: NetworkStatusProviding
     private let lock = NSLock()
     private var wifi: AudioQuality
     private var cellular: AudioQuality
     private var directSource: DirectSourceStream
     private var inParty = false
-    private let registrar = ObservationRegistrar()
+    private let registrar = PerceptionRegistrar()
 
     /// - Parameters:
     ///   - network: the live connection.
@@ -108,7 +108,7 @@ public final class PlaybackQualityCeiling: Observable, @unchecked Sendable {
     /// (re-reading after every change to any of them). Holds the ceiling weakly.
     @MainActor
     public func follow(_ settings: AppSettings) {
-        withObservationTracking {
+        withPerceptionTracking {
             setCeilings(wifi: settings.audioQualityWifi, cellular: settings.audioQualityCellular)
             lock.withLock { directSource = settings.directSourceStream }
         } onChange: { [weak self, weak settings] in

@@ -1,3 +1,4 @@
+import Perception
 import SwiftUI
 import UIKit
 
@@ -51,16 +52,18 @@ struct AppIconPickerRow: View {
     @State private var selected = AppIconChoice(alternateName: UIApplication.shared.alternateIconName)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SettingsRow(symbol: "square.grid.2x2", title: L10n.appIcon)
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(AppIconChoice.allCases) { tile($0) }
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 8) {
+                SettingsRow(symbol: "square.grid.2x2", title: L10n.appIcon)
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(AppIconChoice.allCases) { tile($0) }
+                    }
                 }
+                .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
+            .padding(.bottom, 6)
         }
-        .padding(.bottom, 6)
     }
 
     private func tile(_ choice: AppIconChoice) -> some View {

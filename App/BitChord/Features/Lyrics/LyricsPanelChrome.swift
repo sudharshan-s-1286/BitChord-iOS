@@ -1,3 +1,4 @@
+import Perception
 import SwiftUI
 
 /// What the player around the lyrics panel tells it, and what it wants to hear back (Android:

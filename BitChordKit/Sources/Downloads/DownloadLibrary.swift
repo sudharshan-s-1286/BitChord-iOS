@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 import BitChordCore
 
 // Ports the record-keeping half of download/Downloads.kt (saved, savedMetadata, collections,
@@ -53,7 +53,7 @@ public struct DownloadStorageUsage: Hashable, Sendable {
 /// track, store it back" can't lose a track. Persisted as `library.json` in the store root after
 /// every change (small, and written atomically).
 @MainActor
-@Observable
+@Perceptible
 public final class DownloadLibrary {
     public let store: DownloadStore
 
@@ -71,7 +71,7 @@ public final class DownloadLibrary {
     /// ``savedPlaylists(onDisk:)`` against the record, until ``saved`` or ``collections`` change. The
     /// Library page asks on every pass of its body, and each answer is a filter, a sort and a file
     /// check per playlist.
-    @ObservationIgnored private var shelfPlaylists: [SavedCollection]?
+    @PerceptionIgnored private var shelfPlaylists: [SavedCollection]?
     /// Ids asked for as part of a release's own download tap, by the browseId that was tapped.
     ///
     /// ``DownloadManager/active`` is one flat map for the whole app, so a release page can't tell

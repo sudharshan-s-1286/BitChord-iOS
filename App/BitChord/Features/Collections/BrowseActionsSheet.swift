@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import PlaybackQueue
 import SwiftUI
@@ -48,30 +49,32 @@ struct BrowseActionsSheet: View {
     }
 
     var body: some View {
-        Group {
-            if renaming, let playlist {
-                RenamePlaylistForm(playlist: playlist, onBack: { renaming = false }) { name in
-                    close()
-                    Task { await store.renamePlaylist(playlist, to: name) }
+        WithPerceptionTracking {
+            Group {
+                if renaming, let playlist {
+                    RenamePlaylistForm(playlist: playlist, onBack: { renaming = false }) { name in
+                        close()
+                        Task { await store.renamePlaylist(playlist, to: name) }
+                    }
+                } else {
+                    ScrollView {
+                        VStack(spacing: 0) { rows }
+                            .padding(.top, 12)
+                            .padding(.bottom, 24)
+                    }
+                    .scrollBounceBasedOnSize()
                 }
-            } else {
-                ScrollView {
-                    VStack(spacing: 0) { rows }
-                        .padding(.top, 12)
-                        .padding(.bottom, 24)
-                }
-                .scrollBounceBasedOnSize()
             }
+            .presentationDragIndicator(.visible)
+            .onDisappear { store.pageMenuContext = nil }
+            .task(id: item.browseId) {
+                await store.loadPlaylistsIfNeeded()
+                await store.resolvePlaylistOwnership(item.browseId)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("sheet.browseActions")
+            .inAppLayoutDirection()
         }
-        .presentationDragIndicator(.visible)
-        .onDisappear { store.pageMenuContext = nil }
-        .task(id: item.browseId) {
-            await store.loadPlaylistsIfNeeded()
-            await store.resolvePlaylistOwnership(item.browseId)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sheet.browseActions")
-        .inAppLayoutDirection()
     }
 
     @ViewBuilder
@@ -199,24 +202,26 @@ struct BrowseSheetHeader: View {
     let songCount: Int
 
     var body: some View {
-        HStack(spacing: 14) {
-            ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: item.type == .artist ? 26 : AppTheme.artCorner)
-                .artworkFrame(52, cornerRadius: item.type == .artist ? 26 : AppTheme.artCorner)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(CollectionsType.title)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(CollectionsType.bodySmall)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+        WithPerceptionTracking {
+            HStack(spacing: 14) {
+                ArtworkImage(item.thumbnailUrl, pixels: ArtworkSize.row, cornerRadius: item.type == .artist ? 26 : AppTheme.artCorner)
+                    .artworkFrame(52, cornerRadius: item.type == .artist ? 26 : AppTheme.artCorner)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(CollectionsType.title)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(CollectionsType.bodySmall)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     private var subtitle: String {

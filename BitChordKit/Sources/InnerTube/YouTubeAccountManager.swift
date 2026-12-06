@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 import BitChordCore
 
 // Ports the account and profile logic of ui/MainViewModel.kt (onWebSession, selectProfile,
@@ -29,7 +29,7 @@ public enum YouTubeIdentityChange: Hashable, Sendable {
 /// captured login before persisting any of it, and reports every identity change so the app can
 /// clear and reload listener state.
 @MainActor
-@Observable
+@Perceptible
 public final class YouTubeAccountManager {
     /// Every stored Google login.
     public private(set) var accounts: [GoogleAccountSession] = []
@@ -47,14 +47,14 @@ public final class YouTubeAccountManager {
     public private(set) var selectedChannelName: String?
 
     /// Told after every identity change, once the client already acts as the new identity.
-    @ObservationIgnored public var onIdentityChange: (@MainActor (YouTubeIdentityChange) -> Void)?
+    @PerceptionIgnored public var onIdentityChange: (@MainActor (YouTubeIdentityChange) -> Void)?
 
-    @ObservationIgnored private let client: InnerTubeClient
-    @ObservationIgnored private let repository: YTMusicRepository
-    @ObservationIgnored private let store: YouTubeAuthStore
-    @ObservationIgnored private let clearBrowserCookies: @MainActor () async -> Void
-    @ObservationIgnored private let validationTimeout: Duration
-    @ObservationIgnored private let validationRetryDelay: Duration
+    @PerceptionIgnored private let client: InnerTubeClient
+    @PerceptionIgnored private let repository: YTMusicRepository
+    @PerceptionIgnored private let store: YouTubeAuthStore
+    @PerceptionIgnored private let clearBrowserCookies: @MainActor () async -> Void
+    @PerceptionIgnored private let validationTimeout: Duration
+    @PerceptionIgnored private let validationRetryDelay: Duration
 
     /// - Parameters:
     ///   - clearBrowserCookies: forgets the in-app browser's Google login on sign-out (the app passes

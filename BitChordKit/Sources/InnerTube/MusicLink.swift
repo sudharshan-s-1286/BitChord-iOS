@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 
 // Ports playback/MusicLink.kt and playback/PlayerDeepLink.kt.
 
@@ -123,7 +123,7 @@ public enum MusicLink {
 /// player, which may not exist yet when a cold launch delivers the URL. The request is cleared by
 /// whoever acted on it (``handled()``), not by whoever set it.
 @MainActor
-@Observable
+@Perceptible
 public final class MusicLinkRelay {
     public static let shared = MusicLinkRelay()
 
@@ -168,7 +168,7 @@ public final class MusicLinkRelay {
 /// and the root view opens the player sheet and calls ``handled()``. Cleared by whoever acts, so a
 /// request isn't served twice when the scene is rebuilt.
 @MainActor
-@Observable
+@Perceptible
 public final class PlayerDeepLink {
     public static let shared = PlayerDeepLink()
 

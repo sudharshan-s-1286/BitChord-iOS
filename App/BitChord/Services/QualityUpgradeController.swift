@@ -2,7 +2,7 @@ import AudioCache
 import AVFoundation
 import BitChordCore
 import Foundation
-import Observation
+import Perception
 import Playback
 import PlaybackPolicy
 import Sources
@@ -98,33 +98,33 @@ final class SourceUpgradeSearch: QualityUpgradeSearching, @unchecked Sendable {
 /// checked against the one playing (the listener's upgrade-length slack); after the swap the new
 /// copy is watched the same way and the old one put back if it disagrees.
 @MainActor
-@Observable
+@Perceptible
 final class QualityUpgradeController {
     /// The playing track's upgrade, or nil when none was ever in question.
     private(set) var status: QualityUpgradeStatus?
 
-    @ObservationIgnored let upgrade: QualityUpgrade
-    @ObservationIgnored weak var player: PlayerController?
-    @ObservationIgnored private let search: SourceUpgradeSearch?
-    @ObservationIgnored private let nerdStats: NerdStats
-    @ObservationIgnored private let settings: AppSettings
-    @ObservationIgnored private let isPinned: (String) -> Bool
+    @PerceptionIgnored let upgrade: QualityUpgrade
+    @PerceptionIgnored weak var player: PlayerController?
+    @PerceptionIgnored private let search: SourceUpgradeSearch?
+    @PerceptionIgnored private let nerdStats: NerdStats
+    @PerceptionIgnored private let settings: AppSettings
+    @PerceptionIgnored private let isPinned: (String) -> Bool
     /// Opens a stream silently and answers its length in seconds, or nil if it wouldn't open.
-    @ObservationIgnored private let prove: @MainActor (Song, ResolvedStream, String) async -> TimeInterval?
-    @ObservationIgnored private var job: Task<Void, Never>?
-    @ObservationIgnored private var jobVideoId: String?
+    @PerceptionIgnored private let prove: @MainActor (Song, ResolvedStream, String) async -> TimeInterval?
+    @PerceptionIgnored private var job: Task<Void, Never>?
+    @PerceptionIgnored private var jobVideoId: String?
     /// The copy the running look has in hand and hasn't swapped in yet, so a lowered ceiling can
     /// tell one it still allows from one it doesn't (``follow(_:)``).
-    @ObservationIgnored private var candidate: ResolvedStream?
+    @PerceptionIgnored private var candidate: ResolvedStream?
     /// The ceiling ``follow(_:)`` last saw.
-    @ObservationIgnored private var ceilingInForce: AudioQuality?
+    @PerceptionIgnored private var ceilingInForce: AudioQuality?
     /// Reads the ceiling again at every change of connection.
-    @ObservationIgnored private var connectionWatch: Task<Void, Never>?
+    @PerceptionIgnored private var connectionWatch: Task<Void, Never>?
     /// The least of the track left for a swap to go ahead; see ``roomToSwap(length:)``.
-    @ObservationIgnored private let minRemaining: TimeInterval
-    @ObservationIgnored private let proofClock: ProofClock
+    @PerceptionIgnored private let minRemaining: TimeInterval
+    @PerceptionIgnored private let proofClock: ProofClock
     /// The monotonic clock the manual throttle counts in.
-    @ObservationIgnored private let nowMs: () -> Int64
+    @PerceptionIgnored private let nowMs: () -> Int64
 
     /// How long a proof may take before the upgrade is let go (Android `UPGRADE_AUDITION_MS`),
     /// unless its copy is still arriving faster than it plays (see ``proof(of:stream:tag:against:)``).
@@ -205,9 +205,9 @@ final class QualityUpgradeController {
     }
 
     /// Stands in for the engine's crossfade state, for a test that cannot run a real blend.
-    @ObservationIgnored private let crossfadeOverride: (@MainActor () -> CrossfadeReading)?
+    @PerceptionIgnored private let crossfadeOverride: (@MainActor () -> CrossfadeReading)?
 
-    @ObservationIgnored private var usesDefaultProof = false
+    @PerceptionIgnored private var usesDefaultProof = false
 
     // MARK: Player hooks
 
@@ -385,7 +385,7 @@ final class QualityUpgradeController {
 
     /// The two settings, through observation.
     private func observe(_ ceiling: PlaybackQualityCeiling) {
-        let quality = withObservationTracking { ceiling.effectiveQuality } onChange: { [weak self, weak ceiling] in
+        let quality = withPerceptionTracking { ceiling.effectiveQuality } onChange: { [weak self, weak ceiling] in
             // onChange fires before the new value lands; it is read once it has.
             Task { @MainActor in
                 guard let self, let ceiling else { return }

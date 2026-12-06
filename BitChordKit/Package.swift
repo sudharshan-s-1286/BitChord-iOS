@@ -40,7 +40,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("StreamResolution", [core, perception]),
     ("PlaybackQueue", [core, perception]),
     ("AudioDSP", []),
-    ("AudioCache", [core, "StreamResolution"]),
+    ("AudioCache", [core, "StreamResolution", perception]),
     ("PlaybackPolicy", [core, perception]),
     ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy", perception]),
     ("Automix", [core, "AudioDSP", "AutomixAnalyzer", onnxRuntime]),

@@ -2,7 +2,7 @@ import BitChordCore
 import Foundation
 import InnerTube
 import ListenTogether
-import Observation
+import Perception
 
 // Ports the state ListenTogetherScreen.kt keeps in `remember { … }` — the code being typed, the
 // open sheet, the last failure, the nickname, the size a new party is made at, the invite waiting
@@ -93,9 +93,9 @@ struct PendingServerSwitch: Hashable, Identifiable {
 }
 
 @MainActor
-@Observable
+@Perceptible
 final class ListenTogetherModel {
-    @ObservationIgnored let service: ListenTogetherService
+    @PerceptionIgnored let service: ListenTogetherService
 
     /// Six characters at most, letters and digits, upper-cased as typed.
     var codeInput = ""
@@ -114,17 +114,17 @@ final class ListenTogetherModel {
     private(set) var hasServer = true
     /// The server the running party lives on, for the invite link.
     private(set) var activeServer: String?
-    @ObservationIgnored private var handlingInvite = false
+    @PerceptionIgnored private var handlingInvite = false
     /// An invite that arrived while a lookup or join of the user's own was running: taken when
     /// that finishes, instead of waiting for the page to be reopened.
-    @ObservationIgnored private var heldInvite: (code: String, server: String?)?
+    @PerceptionIgnored private var heldInvite: (code: String, server: String?)?
 
     /// How long the newly made party sits on screen before the invite rises over it: long enough
     /// to be a page that was arrived at, short enough that nobody has started reading it yet.
-    @ObservationIgnored var inviteDelay: Duration = .seconds(1)
+    @PerceptionIgnored var inviteDelay: Duration = .seconds(1)
     /// How long a sheet takes to go down, so the invite is a fresh sheet sliding up rather than a
     /// swap of contents under a drawer that never moved.
-    @ObservationIgnored var sheetDismissDelay: Duration = .milliseconds(350)
+    @PerceptionIgnored var sheetDismissDelay: Duration = .milliseconds(350)
 
     init(service: ListenTogetherService) {
         self.service = service

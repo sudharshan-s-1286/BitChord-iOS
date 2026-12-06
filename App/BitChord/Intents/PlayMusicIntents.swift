@@ -10,7 +10,8 @@ import Foundation
 //   BitChord", where Siri asks what to play. Both also appear in the Shortcuts app.
 
 /// "Play music": carries on with what was playing, or plays what it is given.
-struct PlayMusicIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
+@available(iOS 16.4, *)
+struct PlayMusicIntent: AppIntent, ForegroundContinuableIntent {
     static var title = LocalizedStringResource("play", defaultValue: "Play", table: "Localizable")
     static var openAppWhenRun = false
 
@@ -31,7 +32,8 @@ struct PlayMusicIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
 }
 
 /// "Play something": Siri asks for the words, then plays the best match.
-struct PlaySearchIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
+@available(iOS 16.4, *)
+struct PlaySearchIntent: AppIntent, ForegroundContinuableIntent {
     static var title = LocalizedStringResource("search", defaultValue: "Search", table: "Localizable")
     static var openAppWhenRun = false
 
@@ -50,6 +52,7 @@ struct PlaySearchIntent: AudioPlaybackIntent, ForegroundContinuableIntent {
     }
 }
 
+@available(iOS 16.4, *)
 @MainActor
 enum PlayIntentRunner {
     static func run(_ query: String?) async throws {
@@ -75,7 +78,6 @@ struct NothingPlayedError: Error, CustomLocalizedStringResourceConvertible {
 }
 
 @available(iOS 16.4, *)
-@available(iOS 16.4, *)
 struct BitChordShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -99,3 +101,12 @@ struct BitChordShortcuts: AppShortcutsProvider {
         )
     }
 }
+
+// AudioPlaybackIntent is iOS 17+. On iOS 16.4 these remain plain AppIntents (SiriKit's
+// INPlayMediaIntent handler covers spoken playback); on iOS 17 they also get the audio-playback
+// conformance so Shortcuts does not bring the app to the foreground.
+@available(iOS 17.0, *)
+extension PlayMusicIntent: AudioPlaybackIntent {}
+
+@available(iOS 17.0, *)
+extension PlaySearchIntent: AudioPlaybackIntent {}

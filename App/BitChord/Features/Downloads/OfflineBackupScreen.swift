@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import PlaybackQueue
 import SwiftUI
@@ -16,36 +17,38 @@ struct OfflineBackupScreen: View {
     @State private var places = OfflineBackup.Places()
 
     var body: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                if let songs {
-                    if songs.isEmpty {
-                        MessageState(message: DownloadsText.offlineBackupEmpty)
-                    }
-                    ForEach(Array(songs.enumerated()), id: \.element.videoId) { index, song in
-                        CollectionsSongRow(song: song) {
-                            player.play(songs, startAt: index, source: QueueSource(title: DownloadsText.offlineBackup, type: .browse,
-                                                                                  id: LocalBrowseID.offlineBackup))
-                        } onMore: {
-                            model.router.present(.songActions(song))
+        WithPerceptionTracking {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if let songs {
+                        if songs.isEmpty {
+                            MessageState(message: DownloadsText.offlineBackupEmpty)
                         }
-                        if index < songs.count - 1 { RowDivider(color: Color(.separator).opacity(0.5)) }
+                        ForEach(Array(songs.enumerated()), id: \.element.videoId) { index, song in
+                            CollectionsSongRow(song: song) {
+                                player.play(songs, startAt: index, source: QueueSource(title: DownloadsText.offlineBackup, type: .browse,
+                                                                                      id: LocalBrowseID.offlineBackup))
+                            } onMore: {
+                                model.router.present(.songActions(song))
+                            }
+                            if index < songs.count - 1 { RowDivider(color: Color(.separator).opacity(0.5)) }
+                        }
+                    } else {
+                        ForEach(0..<10, id: \.self) { _ in SongRowSkeleton() }
                     }
-                } else {
-                    ForEach(0..<10, id: \.self) { _ in SongRowSkeleton() }
                 }
             }
+            .collectionsListBottomInset()
+            .navigationTitle(DownloadsText.offlineBackup)
+            .navigationBarTitleDisplayMode(.inline)
+            // Reloaded when the track changes (the one that just finished is usually whole by then),
+            // without reordering what is on screen: playing from this list must not reshuffle it.
+            .task(id: player.currentSong?.videoId) {
+                let fresh = await model.offlineBackup.songs()
+                songs = OfflineBackup.ordered(fresh, places: &places)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("screen.offlineBackup")
         }
-        .collectionsListBottomInset()
-        .navigationTitle(DownloadsText.offlineBackup)
-        .navigationBarTitleDisplayMode(.inline)
-        // Reloaded when the track changes (the one that just finished is usually whole by then),
-        // without reordering what is on screen: playing from this list must not reshuffle it.
-        .task(id: player.currentSong?.videoId) {
-            let fresh = await model.offlineBackup.songs()
-            songs = OfflineBackup.ordered(fresh, places: &places)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("screen.offlineBackup")
     }
 }

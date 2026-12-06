@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import Canvas
 import InnerTube
@@ -45,31 +46,33 @@ struct AlbumPlaylistScreen: View {
     private var type: BrowseType { BrowseType.of(browseId: browseId, fallback: seed?.type ?? .playlist) }
 
     var body: some View {
-        let page = page
-        ArtworkPaletteReader(artwork: page.thumbnailUrl) { palette in
-            GeometryReader { proxy in
-                content(page: page, palette: palette, size: proxy.size, topInset: proxy.safeAreaInsets.top,
-                        bottomInset: proxy.safeAreaInsets.bottom)
+        WithPerceptionTracking {
+            let page = page
+            ArtworkPaletteReader(artwork: page.thumbnailUrl) { palette in
+                GeometryReader { proxy in
+                    content(page: page, palette: palette, size: proxy.size, topInset: proxy.safeAreaInsets.top,
+                            bottomInset: proxy.safeAreaInsets.bottom)
+                }
+                // Named outside the scroll view: named on it, the space scrolls with the content and the
+                // header's reading never moves.
+                .coordinateSpace(name: "detail")
+                .background(ArtworkWash(palette: palette))
+                .environment(\.colorScheme, palette.background.luminance < 0.5 ? .dark : .light)
             }
-            // Named outside the scroll view: named on it, the space scrolls with the content and the
-            // header's reading never moves.
-            .coordinateSpace(name: "detail")
-            .background(ArtworkWash(palette: palette))
-            .environment(\.colorScheme, palette.background.luminance < 0.5 ? .dark : .light)
+            .modifier(DetailBar(state: bar, title: page.title))
+            .navigationBarTitleDisplayMode(.inline)
+            .task {
+                guard !opened else { return }
+                opened = true
+                await store.openPage(browseId, seed: seed, type: type)
+            }
+            .task(id: CanvasQuery(type: page.type, title: page.title, credit: credit(of: page), enabled: canvasAllowed,
+                                  spotifyFirst: settings.prioritizeSpotifyCanvas)) {
+                await loadCanvas(page: page)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("screen.detail")
         }
-        .modifier(DetailBar(state: bar, title: page.title))
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard !opened else { return }
-            opened = true
-            await store.openPage(browseId, seed: seed, type: type)
-        }
-        .task(id: CanvasQuery(type: page.type, title: page.title, credit: credit(of: page), enabled: canvasAllowed,
-                              spotifyFirst: settings.prioritizeSpotifyCanvas)) {
-            await loadCanvas(page: page)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("screen.detail")
     }
 
     // MARK: - Content
@@ -178,11 +181,22 @@ struct AlbumPlaylistScreen: View {
         // Where the header sits against the page: past the foot of the artwork, its title is under
         // the bar and the bar takes it (MainActivity's `detailScrolled`). Read as geometry rather
         // than through a preference, which a scroll view does not re-send as it scrolls.
-        .background(GeometryReader { geo in Color.clear.onAppear { let v = geo.frame(in: .named("detail")).minY; guard artHeight > 0 else { return }; let now = -v > artHeight - 40; if now != headerCollapsed { headerCollapsed = now } }.onChange(of: geo.frame(in: .named("detail")).minY) { minY in guard artHeight > 0 else { return }; let now = -minY > artHeight - 40; if now != headerCollapsed { headerCollapsed = now } } })
-            guard artHeight > 0 else { return }
-            let now = -minY > artHeight - 40
-            if now != bar.scrolled { withAnimation(.easeInOut(duration: 0.2)) { bar.scrolled = now } }
-        }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear {
+                        let minY = geo.frame(in: .named("detail")).minY
+                        guard artHeight > 0 else { return }
+                        let now = -minY > artHeight - 40
+                        if now != bar.scrolled { withAnimation(.easeInOut(duration: 0.2)) { bar.scrolled = now } }
+                    }
+                    .onChange(of: geo.frame(in: .named("detail")).minY) { minY in
+                        guard artHeight > 0 else { return }
+                        let now = -minY > artHeight - 40
+                        if now != bar.scrolled { withAnimation(.easeInOut(duration: 0.2)) { bar.scrolled = now } }
+                    }
+            }
+        )
     }
 
     @ViewBuilder
@@ -346,7 +360,7 @@ struct AlbumPlaylistScreen: View {
 
 /// Whether an album or playlist page has scrolled its header under the bar.
 @MainActor
-@Observable
+@Perceptible
 final class DetailBarState {
     var scrolled = false
 }
@@ -359,9 +373,11 @@ private struct DetailBar: ViewModifier {
     let title: String
 
     func body(content: Content) -> some View {
-        content
-            .navigationTitle(state.scrolled ? title : "")
-            .toolbarBackground(state.scrolled ? .visible : .hidden, for: .navigationBar)
+        WithPerceptionTracking {
+            content
+                .navigationTitle(state.scrolled ? title : "")
+                .toolbarBackground(state.scrolled ? .visible : .hidden, for: .navigationBar)
+        }
     }
 }
 
@@ -375,37 +391,39 @@ struct DetailSearchField: View {
     let onClose: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: AppSymbol.search)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(palette.onBackgroundVariantColor)
-            TextField(L10n.searchThisList, text: $query)
-                .font(CollectionsType.body)
-                .foregroundStyle(palette.onBackgroundColor)
-                .tint(palette.accentColor)
-                .focused(focused)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .accessibilityIdentifier("detail.searchField")
-            Button {
-                if query.isEmpty { onClose() } else { query = "" }
-            } label: {
-                Image(systemName: AppSymbol.close)
-                    .font(.system(size: 14, weight: .semibold))
+        WithPerceptionTracking {
+            HStack(spacing: 10) {
+                Image(systemName: AppSymbol.search)
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(palette.onBackgroundVariantColor)
-                    .frame(width: 30, height: 30)
-                    .contentShape(Circle())
+                TextField(L10n.searchThisList, text: $query)
+                    .font(CollectionsType.body)
+                    .foregroundStyle(palette.onBackgroundColor)
+                    .tint(palette.accentColor)
+                    .focused(focused)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .accessibilityIdentifier("detail.searchField")
+                Button {
+                    if query.isEmpty { onClose() } else { query = "" }
+                } label: {
+                    Image(systemName: AppSymbol.close)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.onBackgroundVariantColor)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(query.isEmpty ? L10n.closeSearch : L10n.clearSearch)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(query.isEmpty ? L10n.closeSearch : L10n.clearSearch)
+            .padding(.horizontal, 12)
+            .frame(height: 46)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5))
+            .padding(.horizontal, CollectionsMetrics.headerGutter)
+            .padding(.bottom, 10)
         }
-        .padding(.horizontal, 12)
-        .frame(height: 46)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5))
-        .padding(.horizontal, CollectionsMetrics.headerGutter)
-        .padding(.bottom, 10)
     }
 }
 

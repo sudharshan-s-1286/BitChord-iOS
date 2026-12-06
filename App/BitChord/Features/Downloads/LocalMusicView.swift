@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import Downloads
 import PlaybackQueue
@@ -63,48 +64,50 @@ struct LocalMusicView: View {
     }
 
     var body: some View {
-        let listing = listings.value(for: LocalMusicListing.Input(songs: songs, collections: collections, sort: sort,
-                                                                  query: state.query),
-                                     LocalMusicListing.init(_:))
-        VStack(spacing: 0) {
-            Group {
-                if state.isSelecting {
-                    selectionBar(listing)
-                } else {
-                    searchBar
-                }
-            }
-            .padding(.horizontal, AppTheme.gutter)
-            .padding(.top, 6)
-            .padding(.bottom, 4)
-            LocalTabRow(selection: state.tab) { tab in
-                if tab != state.tab { Haptics.shared.play(.select) }
-                withAnimation(.snappy(duration: 0.3)) { state.select(tab) }
-            }
-            content(listing)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-        }
-        .animation(.snappy(duration: 0.25), value: state.isSelecting)
-        .background(Color(.systemBackground))
-        #if DEBUG
-        .task(id: songs.count) { applyDebugTargets(listing) }
-        #endif
-        // Android's BackHandlers: Back clears a selection, then leaves a drill-down, before it
-        // leaves the page. The system back button can't be intercepted, so it is swapped for one
-        // that asks the page first while there is something to undo.
-        .navigationBarBackButtonHidden(state.isSelecting || state.inDrillDown)
-        .toolbar {
-            if state.isSelecting || state.inDrillDown {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        withAnimation(.snappy(duration: 0.3)) { _ = state.back() }
-                    } label: {
-                        Image(systemName: "chevron.backward")
-                            .fontWeight(.semibold)
+        WithPerceptionTracking {
+            let listing = listings.value(for: LocalMusicListing.Input(songs: songs, collections: collections, sort: sort,
+                                                                      query: state.query),
+                                         LocalMusicListing.init(_:))
+            VStack(spacing: 0) {
+                Group {
+                    if state.isSelecting {
+                        selectionBar(listing)
+                    } else {
+                        searchBar
                     }
-                    .accessibilityLabel(L10n.back)
-                    .accessibilityIdentifier("downloads.back")
+                }
+                .padding(.horizontal, AppTheme.gutter)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+                LocalTabRow(selection: state.tab) { tab in
+                    if tab != state.tab { Haptics.shared.play(.select) }
+                    withAnimation(.snappyCompat(duration: 0.3)) { state.select(tab) }
+                }
+                content(listing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+            }
+            .animation(.snappyCompat(duration: 0.25), value: state.isSelecting)
+            .background(Color(.systemBackground))
+            #if DEBUG
+            .task(id: songs.count) { applyDebugTargets(listing) }
+            #endif
+            // Android's BackHandlers: Back clears a selection, then leaves a drill-down, before it
+            // leaves the page. The system back button can't be intercepted, so it is swapped for one
+            // that asks the page first while there is something to undo.
+            .navigationBarBackButtonHidden(state.isSelecting || state.inDrillDown)
+            .toolbar {
+                if state.isSelecting || state.inDrillDown {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button {
+                            withAnimation(.snappyCompat(duration: 0.3)) { _ = state.back() }
+                        } label: {
+                            Image(systemName: "chevron.backward")
+                                .fontWeight(.semibold)
+                        }
+                        .accessibilityLabel(L10n.back)
+                        .accessibilityIdentifier("downloads.back")
+                    }
                 }
             }
         }
@@ -155,7 +158,7 @@ struct LocalMusicView: View {
             Button {
                 Haptics.shared.play(.select)
                 let next: LibraryViewType = viewType == .grid ? .list : .grid
-                withAnimation(.snappy(duration: 0.3)) {
+                withAnimation(.snappyCompat(duration: 0.3)) {
                     if state.isDownloads { settings.downloadedMusicViewType = next } else { settings.localMusicViewType = next }
                 }
             } label: {
@@ -396,7 +399,7 @@ struct LocalMusicView: View {
         ScrollView {
             VStack(spacing: 0) {
                 DrillDownHeader(drill: drill,
-                                onBack: { withAnimation(.snappy(duration: 0.3)) { state.leaveDrillDown() } },
+                                onBack: { withAnimation(.snappyCompat(duration: 0.3)) { state.leaveDrillDown() } },
                                 onMore: { openMenu(drill.label, drill.songs) })
                 DrillDownActions(onShuffle: { shuffle(drill.songs) }, onPlay: { play(drill.songs, at: 0) })
                 if isGrid {
@@ -470,21 +473,21 @@ struct LocalMusicView: View {
     }
 
     private func hold(_ song: Song, fromDrillDown: Bool) {
-        let selected = withAnimation(.snappy(duration: 0.25)) { state.hold(song, fromDrillDown: fromDrillDown) }
+        let selected = withAnimation(.snappyCompat(duration: 0.25)) { state.hold(song, fromDrillDown: fromDrillDown) }
         if !selected { router.present(.songActions(song)) }
     }
 
     private func tap(_ album: LocalAlbumGroup) {
-        withAnimation(.snappy(duration: 0.3)) { state.tap(album) }
+        withAnimation(.snappyCompat(duration: 0.3)) { state.tap(album) }
     }
 
     private func hold(_ album: LocalAlbumGroup) {
-        let selected = withAnimation(.snappy(duration: 0.25)) { state.hold(album) }
+        let selected = withAnimation(.snappyCompat(duration: 0.25)) { state.hold(album) }
         if !selected { openMenu(album.title, album.songs) }
     }
 
     private func open(_ artist: LocalArtistGroup) {
-        withAnimation(.snappy(duration: 0.3)) { state.open(artist) }
+        withAnimation(.snappyCompat(duration: 0.3)) { state.open(artist) }
     }
 
     private func play(_ list: [Song], at index: Int) {
@@ -524,39 +527,41 @@ struct LocalTabRow: View {
     @Namespace private var indicator
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(LocalMusicState.Tab.allCases) { tab in
-                let selected = tab == selection
-                Button {
-                    onSelect(tab)
-                } label: {
-                    VStack(spacing: 0) {
-                        Label(tab.title, systemImage: tab.symbol)
-                            .font(.subheadline.weight(.semibold))
-                            .labelStyle(TabLabelStyle())
-                            .foregroundStyle(selected ? Color.accentColor : .secondary)
-                            .padding(.vertical, 12)
-                            .padding(.horizontal, 4)
-                            .frame(maxWidth: .infinity)
-                        ZStack {
-                            if selected {
-                                Capsule()
-                                    .fill(Color.accentColor)
-                                    .frame(height: 3)
-                                    .matchedGeometryEffect(id: "indicator", in: indicator)
+        WithPerceptionTracking {
+            HStack(spacing: 0) {
+                ForEach(LocalMusicState.Tab.allCases) { tab in
+                    let selected = tab == selection
+                    Button {
+                        onSelect(tab)
+                    } label: {
+                        VStack(spacing: 0) {
+                            Label(tab.title, systemImage: tab.symbol)
+                                .font(.subheadline.weight(.semibold))
+                                .labelStyle(TabLabelStyle())
+                                .foregroundStyle(selected ? Color.accentColor : .secondary)
+                                .padding(.vertical, 12)
+                                .padding(.horizontal, 4)
+                                .frame(maxWidth: .infinity)
+                            ZStack {
+                                if selected {
+                                    Capsule()
+                                        .fill(Color.accentColor)
+                                        .frame(height: 3)
+                                        .matchedGeometryEffect(id: "indicator", in: indicator)
+                                }
                             }
+                            .frame(height: 3)
                         }
-                        .frame(height: 3)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selected ? [.isSelected] : [])
+                    .accessibilityIdentifier("downloads.tab.\(tab)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? [.isSelected] : [])
-                .accessibilityIdentifier("downloads.tab.\(tab)")
             }
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Color(.separator)).frame(height: 0.5)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(Color(.separator)).frame(height: 0.5)
+            }
         }
     }
 
@@ -594,11 +599,13 @@ struct IndexedSong: Identifiable {
 /// The hairline between rows, inset to the text (ROW_DIVIDER_INSET).
 private struct LocalRowDivider: View {
     var body: some View {
-        Rectangle()
-            .fill(Color(.separator).opacity(0.5))
-            .frame(height: 0.5)
-            .padding(.leading, AppTheme.gutter + 52 + 14)
-            .accessibilityHidden(true)
+        WithPerceptionTracking {
+            Rectangle()
+                .fill(Color(.separator).opacity(0.5))
+                .frame(height: 0.5)
+                .padding(.leading, AppTheme.gutter + 52 + 14)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -610,60 +617,62 @@ private struct DrillDownHeader: View {
     let onMore: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Button(action: onBack) {
-                    Image(systemName: "arrow.backward")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+        WithPerceptionTracking {
+            VStack(spacing: 0) {
+                HStack {
+                    Button(action: onBack) {
+                        Image(systemName: "arrow.backward")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.back)
+                    .accessibilityIdentifier("downloads.drillDown.back")
+                    Spacer()
+                    Button(action: onMore) {
+                        Image(systemName: AppSymbol.more)
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.more)
+                    .accessibilityIdentifier("downloads.drillDown.more")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.back)
-                .accessibilityIdentifier("downloads.drillDown.back")
-                Spacer()
-                Button(action: onMore) {
-                    Image(systemName: AppSymbol.more)
-                        .font(.system(size: 18, weight: .semibold))
+                .padding(.leading, 6)
+                .padding(.trailing, AppTheme.gutter)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.secondary.opacity(0.18))
+                    Image(systemName: drill.artworkUrl == nil ? "person.fill" : "square.stack.fill")
+                        .font(.system(size: 56))
                         .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
+                    if let artwork = drill.artworkUrl {
+                        ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: 16)
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.more)
-                .accessibilityIdentifier("downloads.drillDown.more")
-            }
-            .padding(.leading, 6)
-            .padding(.trailing, AppTheme.gutter)
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.secondary.opacity(0.18))
-                Image(systemName: drill.artworkUrl == nil ? "person.fill" : "square.stack.fill")
-                    .font(.system(size: 56))
+                .frame(width: 188, height: 188)
+                .padding(.top, 4)
+                .accessibilityHidden(true)
+                Text(drill.label)
+                    .font(.title.bold())
+                    .lineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, AppTheme.gutter)
+                    .padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("downloads.drillDown.title")
+                Text(subtitle)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-                if let artwork = drill.artworkUrl {
-                    ArtworkImage(artwork, pixels: ArtworkSize.card, cornerRadius: 16)
-                }
+                    .multilineTextAlignment(.center)
             }
-            .frame(width: 188, height: 188)
-            .padding(.top, 4)
-            .accessibilityHidden(true)
-            Text(drill.label)
-                .font(.title.bold())
-                .lineLimit(1)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, AppTheme.gutter)
-                .padding(.top, 14)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("downloads.drillDown.title")
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 6)
-        .padding(.bottom, 12)
     }
 
     /// "Artist · 12 tracks" for an artist (no cover), "12 tracks" for a release.
@@ -679,33 +688,35 @@ private struct DrillDownActions: View {
     let onPlay: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button(action: onShuffle) {
-                Image(systemName: AppSymbol.shuffle)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 50, height: 50)
-                    .background(.regularMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+        WithPerceptionTracking {
+            HStack(spacing: 10) {
+                Button(action: onShuffle) {
+                    Image(systemName: AppSymbol.shuffle)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 50, height: 50)
+                        .background(.regularMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.shuffle)
+                .accessibilityIdentifier("downloads.drillDown.shuffle")
+                Button(action: onPlay) {
+                    Label(L10n.play, systemImage: AppSymbol.play)
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 32)
+                        .frame(minHeight: 50)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("downloads.drillDown.play")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L10n.shuffle)
-            .accessibilityIdentifier("downloads.drillDown.shuffle")
-            Button(action: onPlay) {
-                Label(L10n.play, systemImage: AppSymbol.play)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .padding(.horizontal, 32)
-                    .frame(minHeight: 50)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("downloads.drillDown.play")
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, AppTheme.gutter)
+            .padding(.vertical, 10)
+            .padding(.bottom, 4)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, AppTheme.gutter)
-        .padding(.vertical, 10)
-        .padding(.bottom, 4)
     }
 }

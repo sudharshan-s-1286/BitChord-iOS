@@ -1,3 +1,4 @@
+import Perception
 import AVKit
 import PlaybackPolicy
 import SwiftUI
@@ -18,40 +19,42 @@ struct AudioOutputSheet: View {
     @State private var pipeline: PlayerPipelineSnapshot?
 
     var body: some View {
-        // Android's PlayerDrawer: a grab handle, a bold title, the rows; dragged down to put away.
-        // The sheet's own drag indicator and detents are that drawer on iOS.
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(L10n.audioOutput)
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
-                    .padding(.leading, 4)
-                    .padding(.bottom, 8)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(shownOutputs) { device in
-                    OutputRow(device: device, label: PlayerOutputLabel.label(for: device, accountName: accountName))
+        WithPerceptionTracking {
+            // Android's PlayerDrawer: a grab handle, a bold title, the rows; dragged down to put away.
+            // The sheet's own drag indicator and detents are that drawer on iOS.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.audioOutput)
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.leading, 4)
+                        .padding(.bottom, 8)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(shownOutputs) { device in
+                        OutputRow(device: device, label: PlayerOutputLabel.label(for: device, accountName: accountName))
+                    }
+                    Spacer().frame(height: 4)
+                    SystemVolumeRow()
+                    Spacer().frame(height: 0)
+                    PipelineRow(summary: AudioOutputStatus.shared.current.summary) {
+                        pipeline = PlayerPipelineSnapshot(pipeline: makePipeline())
+                    }
                 }
-                Spacer().frame(height: 4)
-                SystemVolumeRow()
-                Spacer().frame(height: 0)
-                PipelineRow(summary: AudioOutputStatus.shared.current.summary) {
-                    pipeline = PlayerPipelineSnapshot(pipeline: makePipeline())
-                }
+                .padding(.horizontal, 16)
+                .padding(.top, 22)
+                .padding(.bottom, 20)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 22)
-            .padding(.bottom, 20)
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadiusCompat(26)
+            .sheet(item: $pipeline) { snapshot in
+                AudioPipelineSheet(pipeline: snapshot.pipeline, isPlaying: isPlaying)
+                    .presentationDetents([.large])
+                    .presentationBackgroundCompat(.ultraThinMaterial)
+                    // White-on-material like the sheet it opens from, whatever the system appearance.
+                    .preferredColorScheme(.dark)
+            }
+            .accessibilityIdentifier("nowPlaying.outputSheet")
         }
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(26)
-        .sheet(item: $pipeline) { snapshot in
-            AudioPipelineSheet(pipeline: snapshot.pipeline, isPlaying: isPlaying)
-                .presentationDetents([.large])
-                .presentationBackground(.ultraThinMaterial)
-                // White-on-material like the sheet it opens from, whatever the system appearance.
-                .preferredColorScheme(.dark)
-        }
-        .accessibilityIdentifier("nowPlaying.outputSheet")
     }
 
     /// The route's outputs, read live so a route change while the sheet is up shows in its rows
@@ -73,38 +76,40 @@ private struct OutputRow: View {
     let label: String
 
     var body: some View {
-        HStack(spacing: 13) {
-            Image(systemName: PlayerOutputLabel.symbol(for: device.kind))
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(.white.opacity(device.isActive ? 1 : 0.7))
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Color.white.opacity(device.isActive ? 0.16 : 0.08)))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(label)
-                    .font(.body.weight(device.isActive ? .semibold : .regular))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+        WithPerceptionTracking {
+            HStack(spacing: 13) {
+                Image(systemName: PlayerOutputLabel.symbol(for: device.kind))
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(.white.opacity(device.isActive ? 1 : 0.7))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color.white.opacity(device.isActive ? 0.16 : 0.08)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(label)
+                        .font(.body.weight(device.isActive ? .semibold : .regular))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if device.isActive {
+                        Text(L10n.audioOutputPlaying)
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                }
+                Spacer(minLength: 0)
                 if device.isActive {
-                    Text(L10n.audioOutputPlaying)
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.55))
+                    Image(systemName: AppSymbol.check)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
                 }
             }
-            Spacer(minLength: 0)
-            if device.isActive {
-                Image(systemName: AppSymbol.check)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.white)
-            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(device.isActive ? 0.1 : 0.05)))
+            // Nearly transparent rather than hidden: a hidden view takes no touches.
+            .overlay { PlayerRoutePicker(invisible: true) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("output.route")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(device.isActive ? 0.1 : 0.05)))
-        // Nearly transparent rather than hidden: a hidden view takes no touches.
-        .overlay { PlayerRoutePicker(invisible: true) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityIdentifier("output.route")
     }
 }
 
@@ -131,38 +136,40 @@ private struct PipelineRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: {
-            Haptics.shared.play(.select)
-            action()
-        }) {
-            HStack(spacing: 13) {
-                Image(systemName: "waveform")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.audioPipeline)
-                        .font(.body)
-                        .foregroundStyle(.white.opacity(0.85))
-                    Text(summary)
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.55))
+        WithPerceptionTracking {
+            Button(action: {
+                Haptics.shared.play(.select)
+                action()
+            }) {
+                HStack(spacing: 13) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 17, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(Color.white.opacity(0.08)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L10n.audioPipeline)
+                            .font(.body)
+                            .foregroundStyle(.white.opacity(0.85))
+                        Text(summary)
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: AppSymbol.chevronRight)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.35))
+                        .flipsForRightToLeftLayoutDirection(true)
                 }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: AppSymbol.chevronRight)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.35))
-                    .flipsForRightToLeftLayoutDirection(true)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("output.pipeline")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("output.pipeline")
     }
 }
 
@@ -170,16 +177,18 @@ private struct PipelineRow: View {
 /// like the rows above it.
 private struct SystemVolumeRow: View {
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "speaker.wave.2.fill")
-                .font(.body)
-                .foregroundStyle(.white.opacity(0.6))
-                .accessibilityHidden(true)
-            PlayerSystemVolumeSlider()
-                .frame(height: 32)
+        WithPerceptionTracking {
+            HStack(spacing: 12) {
+                Image(systemName: "speaker.wave.2.fill")
+                    .font(.body)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .accessibilityHidden(true)
+                PlayerSystemVolumeSlider()
+                    .frame(height: 32)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.05)))
     }
 }

@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import SwiftUI
 import UIKit
@@ -242,7 +243,7 @@ enum PlayerDockMotion {
 /// Where Now Playing is between the mini player and fully open, and the only thing that moves it.
 /// Opened with `open`, closed with `close`, held under a finger with `hold`, whoever asks.
 @MainActor
-@Observable
+@Perceptible
 final class PlayerDock {
     private(set) var isPresented = false
     /// 0 on the mini player, 1 open. Read per frame, only through ``DockFrame``.
@@ -261,25 +262,25 @@ final class PlayerDock {
 
     private var miniArt: [AppTab: MiniArt] = [:]
     private var attached = false
-    @ObservationIgnored private var lastLayoutChange = ContinuousClock.now
+    @PerceptionIgnored private var lastLayoutChange = ContinuousClock.now
     /// Whether the full-bleed banner stands in for the sleeve. Latched for a trip: a report is taken
     /// only at rest, before the slide has moved, or when none is held yet, so a banner that settles
     /// mid-open swaps in at t = 1. The landing rect itself stays live: the layout is still settling
     /// in the first frames of an open, and a rect latched then flew to the wrong place (verify 47).
-    @ObservationIgnored private var landingIsBanner: Bool?
-    @ObservationIgnored private var closing = false
-    @ObservationIgnored private var held = false
+    @PerceptionIgnored private var landingIsBanner: Bool?
+    @PerceptionIgnored private var closing = false
+    @PerceptionIgnored private var held = false
     /// The way the player is heading: set as a finger takes hold and as a slide starts.
-    @ObservationIgnored private var headingUp = true
+    @PerceptionIgnored private var headingUp = true
     /// A slide that turned back mid-trip: the edge's strength as it turned, let go over the
     /// slide's span. Outlives the slide when a finger catches it; a new trip clears it.
-    @ObservationIgnored private var carry: (share: CGFloat, from: CGFloat, to: CGFloat)?
-    @ObservationIgnored private var slide: Slide?
-    @ObservationIgnored private var pendingOpenVelocity: CGFloat?
-    @ObservationIgnored private var layoutWait: Task<Void, Never>?
-    @ObservationIgnored private var link: CADisplayLink?
-    @ObservationIgnored private let reduced: @MainActor () -> Bool
-    @ObservationIgnored private let drivesFrames: Bool
+    @PerceptionIgnored private var carry: (share: CGFloat, from: CGFloat, to: CGFloat)?
+    @PerceptionIgnored private var slide: Slide?
+    @PerceptionIgnored private var pendingOpenVelocity: CGFloat?
+    @PerceptionIgnored private var layoutWait: Task<Void, Never>?
+    @PerceptionIgnored private var link: CADisplayLink?
+    @PerceptionIgnored private let reduced: @MainActor () -> Bool
+    @PerceptionIgnored private let drivesFrames: Bool
 
     private struct Slide {
         var from: CGFloat, to: CGFloat, velocity: CGFloat   // fraction units, fraction/s
@@ -581,7 +582,7 @@ final class PlayerDock {
     var probeShown: [ArtworkRole: CGRect] = [:]
 
     /// What `hold` saw after the cover was already up.
-    @ObservationIgnored fileprivate(set) var holds = HoldTrace()
+    @PerceptionIgnored fileprivate(set) var holds = HoldTrace()
     struct HoldTrace {
         var count = 0
         var low: CGFloat = 1
@@ -656,11 +657,13 @@ private struct DockFade: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        let frame = router.dockFrame
-        // Always masked, so the content keeps its identity as the sheet starts and stops moving.
-        content
-            .opacity(frame.fade)
-            .mask { EdgeMask(edge: cutsEdge ? frame.edge : 0, sheetTop: frame.stageOffset) }
+        WithPerceptionTracking {
+            let frame = router.dockFrame
+            // Always masked, so the content keeps its identity as the sheet starts and stops moving.
+            content
+                .opacity(frame.fade)
+                .mask { EdgeMask(edge: cutsEdge ? frame.edge : 0, sheetTop: frame.stageOffset) }
+        }
     }
 }
 
@@ -668,7 +671,9 @@ private struct DockClipFade: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        content.opacity(max(Double(PlayerDockMotion.clipFade(router.dockFrame.t)), 1.0 / 255))
+        WithPerceptionTracking {
+            content.opacity(max(Double(PlayerDockMotion.clipFade(router.dockFrame.t)), 1.0 / 255))
+        }
     }
 }
 
@@ -676,11 +681,13 @@ private struct DockStats: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        let shown = router.dockFrame.showsStats
-        content
-            .dockFade(cutsEdge: false)
-            .opacity(shown ? 1 : 0)
-            .animation(.easeOut(duration: 0.2), value: shown)
+        WithPerceptionTracking {
+            let shown = router.dockFrame.showsStats
+            content
+                .dockFade(cutsEdge: false)
+                .opacity(shown ? 1 : 0)
+                .animation(.easeOut(duration: 0.2), value: shown)
+        }
     }
 }
 
@@ -691,43 +698,45 @@ private struct Docked: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        let dock = router.nowPlaying
-        let frame = router.dockFrame
-        // Placed against where this space really is in the window, read in the same pass as the
-        // stage's offset: the space's origin moves with the stage, so no anchor measured once
-        // would hold.
-        GeometryReader { proxy in
-            let origin = proxy.frame(in: .global).origin
-            let window = open.offsetBy(dx: origin.x, dy: origin.y - frame.stageOffset)
-            let placed = frame.artwork(open: window, shape: shape, pose: pose)
-            let rect = placed.rect
-            content
-                .frame(width: rect.width, height: rect.height)
-                #if DEBUG
-                .background(GeometryReader { geo in Color.clear.onAppear { dock.probeShown[shape.role] = geo.frame(in: .global) }.onChange(of: geo.frame(in: .global)) { dock.probeShown[shape.role] =                 .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dock.probeShown[shape.role] = $0 } } })
-                #endif
-                .modifier(BannerDissolve(share: shape.dissolves ? placed.dissolve : nil))
-                .clipShape(RoundedRectangle(cornerRadius: placed.corner, style: .continuous))
-                .shadow(color: .black.opacity(0.35 * placed.shadow), radius: 14 * placed.shadow, y: 8 * placed.shadow)
-                .animation(.easeOut(duration: 0.25), value: shape.castsShadow)
-                .scaleEffect(placed.scale)
-                .offset(placed.offset)
-                .position(x: rect.midX - origin.x, y: rect.midY - origin.y)
-                #if DEBUG
-                .onChange(of: rect) { rect in
-                    dock.probeArt[shape.role] = rect
-                    dock.probeOpen[shape.role] = window
-                }
-                .onDisappear {
-                    dock.probeArt[shape.role] = nil
-                    dock.probeOpen[shape.role] = nil
-                    dock.probeShown[shape.role] = nil
-                }
-                #endif
+        WithPerceptionTracking {
+            let dock = router.nowPlaying
+            let frame = router.dockFrame
+            // Placed against where this space really is in the window, read in the same pass as the
+            // stage's offset: the space's origin moves with the stage, so no anchor measured once
+            // would hold.
+            GeometryReader { proxy in
+                let origin = proxy.frame(in: .global).origin
+                let window = open.offsetBy(dx: origin.x, dy: origin.y - frame.stageOffset)
+                let placed = frame.artwork(open: window, shape: shape, pose: pose)
+                let rect = placed.rect
+                content
+                    .frame(width: rect.width, height: rect.height)
+                    #if DEBUG
+                    .background(GeometryReader { geo in Color.clear.onAppear { dock.probeShown[shape.role] = geo.frame(in: .global) }.onChange(of: geo.frame(in: .global)) { dock.probeShown[shape.role] = $0 } })
+                    #endif
+                    .modifier(BannerDissolve(share: shape.dissolves ? placed.dissolve : nil))
+                    .clipShape(RoundedRectangle(cornerRadius: placed.corner, style: .continuous))
+                    .shadow(color: .black.opacity(0.35 * placed.shadow), radius: 14 * placed.shadow, y: 8 * placed.shadow)
+                    .animation(.easeOut(duration: 0.25), value: shape.castsShadow)
+                    .scaleEffect(placed.scale)
+                    .offset(placed.offset)
+                    .position(x: rect.midX - origin.x, y: rect.midY - origin.y)
+                    #if DEBUG
+                    .onChange(of: rect) { rect in
+                        dock.probeArt[shape.role] = rect
+                        dock.probeOpen[shape.role] = window
+                    }
+                    .onDisappear {
+                        dock.probeArt[shape.role] = nil
+                        dock.probeOpen[shape.role] = nil
+                        dock.probeShown[shape.role] = nil
+                    }
+                    #endif
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .onChange(of: open) { dock.layoutDidChange() }
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onChange(of: open) { dock.layoutDidChange() }
     }
 }
 
@@ -738,19 +747,21 @@ private struct BannerDissolve: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if let share {
-            content.mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .black, location: 0),
-                        .init(color: .black, location: 1 - NowPlayingLayout.heroFadeFraction),
-                        .init(color: .black.opacity(1 - share), location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom
+        WithPerceptionTracking {
+            if let share {
+                content.mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 1 - NowPlayingLayout.heroFadeFraction),
+                            .init(color: .black.opacity(1 - share), location: 1),
+                        ],
+                        startPoint: .top, endPoint: .bottom
+                    )
                 )
-            )
-        } else {
-            content
+            } else {
+                content
+            }
         }
     }
 }
@@ -759,10 +770,12 @@ private struct DockStage: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        let frame = router.dockFrame
-        content
-            .offset(y: frame.stageOffset)
-            .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
+        WithPerceptionTracking {
+            let frame = router.dockFrame
+            content
+                .offset(y: frame.stageOffset)
+                .background { Color.black.opacity(frame.scrim).ignoresSafeArea() }
+        }
     }
 }
 
@@ -780,20 +793,22 @@ private struct DockProbe: View {
     }
 
     var body: some View {
-        let frame = router.dockFrame
-        let dock = router.nowPlaying
-        let holds = dock.holds
-        Color.clear
-            .frame(width: 1, height: 1)
-            .accessibilityElement()
-            .accessibilityLabel("dock")
-            .accessibilityIdentifier("dock.probe")
-            .accessibilityValue(String(
-                format: "t=%.3f fraction=%.3f mini=%@ art=%@ shown=%@ open=%@ covered=%d presented=%d holds=%d low=%.3f high=%.3f",
-                Double(frame.t), Double(frame.fraction), Self.text(frame.mini?.rect), Self.text(dock.probeArt[.sleeve] ?? dock.probeArt[.banner]), Self.text(dock.probeShown[.sleeve] ?? dock.probeShown[.banner]), Self.text(dock.probeOpen[.sleeve] ?? dock.probeOpen[.banner]),
-                dock.coversMiniArt ? 1 : 0, dock.isPresented ? 1 : 0, holds.count, Double(holds.low), Double(holds.high)
-            ))
-            .allowsHitTesting(false)
+        WithPerceptionTracking {
+            let frame = router.dockFrame
+            let dock = router.nowPlaying
+            let holds = dock.holds
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityLabel("dock")
+                .accessibilityIdentifier("dock.probe")
+                .accessibilityValue(String(
+                    format: "t=%.3f fraction=%.3f mini=%@ art=%@ shown=%@ open=%@ covered=%d presented=%d holds=%d low=%.3f high=%.3f",
+                    Double(frame.t), Double(frame.fraction), Self.text(frame.mini?.rect), Self.text(dock.probeArt[.sleeve] ?? dock.probeArt[.banner]), Self.text(dock.probeShown[.sleeve] ?? dock.probeShown[.banner]), Self.text(dock.probeOpen[.sleeve] ?? dock.probeOpen[.banner]),
+                    dock.coversMiniArt ? 1 : 0, dock.isPresented ? 1 : 0, holds.count, Double(holds.low), Double(holds.high)
+                ))
+                .allowsHitTesting(false)
+        }
     }
 }
 #endif

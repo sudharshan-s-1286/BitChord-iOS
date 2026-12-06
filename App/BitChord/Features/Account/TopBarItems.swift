@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import Downloads
 import InnerTube
@@ -65,25 +66,27 @@ private struct AppTopBarItems: ViewModifier {
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        content.toolbar {
-            if placement.showsItems {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if placement.showsHistory {
-                        Button {
-                            router.open(.history)
-                        } label: {
-                            Image(systemName: AppSymbol.history)
+        WithPerceptionTracking {
+            content.toolbar {
+                if placement.showsItems {
+                    ToolbarItemGroup(placement: .navigationBarTrailing) {
+                        if placement.showsHistory {
+                            Button {
+                                router.open(.history)
+                            } label: {
+                                Image(systemName: AppSymbol.history)
+                            }
+                            .accessibilityLabel(L10n.listeningHistory)
+                            .accessibilityIdentifier("topBar.history")
                         }
-                        .accessibilityLabel(L10n.listeningHistory)
-                        .accessibilityIdentifier("topBar.history")
+                        switch placement.sortButton {
+                        case .songs(let browseId): SongSortButton(browseId: browseId)
+                        case .library: LibrarySortButton()
+                        case nil: EmptyView()
+                        }
+                        TopBarDownloadButton()
+                        TopBarAccountButton()
                     }
-                    switch placement.sortButton {
-                    case .songs(let browseId): SongSortButton(browseId: browseId)
-                    case .library: LibrarySortButton()
-                    case nil: EmptyView()
-                    }
-                    TopBarDownloadButton()
-                    TopBarAccountButton()
                 }
             }
         }
@@ -108,31 +111,33 @@ struct TopBarAccountButton: View {
     static let avatarSize: CGFloat = 28
 
     var body: some View {
-        let identity = AccountIdentity(model.accounts)
-        AccountAvatar(url: identity.signedIn ? identity.account?.thumbnailUrl : nil, size: Self.avatarSize)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-            .offset(y: nudge)
-            .onTapGesture { tap(signedIn: identity.signedIn) }
-            .gesture(
-                DragGesture(minimumDistance: 8)
-                    .onEnded { value in
-                        guard let forward = AvatarSwipe.direction(forVerticalDrag: value.translation.height) else { return }
-                        step(forward: forward)
+        WithPerceptionTracking {
+            let identity = AccountIdentity(model.accounts)
+            AccountAvatar(url: identity.signedIn ? identity.account?.thumbnailUrl : nil, size: Self.avatarSize)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .offset(y: nudge)
+                .onTapGesture { tap(signedIn: identity.signedIn) }
+                .gesture(
+                    DragGesture(minimumDistance: 8)
+                        .onEnded { value in
+                            guard let forward = AvatarSwipe.direction(forVerticalDrag: value.translation.height) else { return }
+                            step(forward: forward)
+                        }
+                )
+                .accessibilityElement()
+                .accessibilityLabel(L10n.switchAccount)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { tap(signedIn: identity.signedIn) }
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: step(forward: true)
+                    case .decrement: step(forward: false)
+                    @unknown default: break
                     }
-            )
-            .accessibilityElement()
-            .accessibilityLabel(L10n.switchAccount)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { tap(signedIn: identity.signedIn) }
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: step(forward: true)
-                case .decrement: step(forward: false)
-                @unknown default: break
                 }
-            }
-            .accessibilityIdentifier("topBar.account")
+                .accessibilityIdentifier("topBar.account")
+        }
     }
 
     private func tap(signedIn: Bool) {
@@ -187,10 +192,12 @@ struct TopBarDownloadButton: View {
     @Environment(\.downloadsReady) private var downloadsReady
 
     var body: some View {
-        if downloadsReady {
-            DownloadBatchIndicator(state: model.downloads.session.state) {
-                Haptics.shared.play(.select)
-                router.present(.downloadManager)
+        WithPerceptionTracking {
+            if downloadsReady {
+                DownloadBatchIndicator(state: model.downloads.session.state) {
+                    Haptics.shared.play(.select)
+                    router.present(.downloadManager)
+                }
             }
         }
     }
@@ -202,29 +209,31 @@ struct DownloadBatchIndicator: View {
     let action: () -> Void
 
     var body: some View {
-        if state.visible {
-            let failed = state.failed > 0
-            let tint: Color = failed ? .red : .accentColor
-            Button(action: action) {
-                ZStack {
-                    if state.busy {
-                        Circle().stroke(tint.opacity(0.22), lineWidth: 2)
-                        // Never quite zero: a ring pinned at nothing reads as stalled.
-                        Circle()
-                            .trim(from: 0, to: max(state.fraction, 0.02))
-                            .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                            .animation(.easeInOut(duration: 0.3), value: state.fraction)
+        WithPerceptionTracking {
+            if state.visible {
+                let failed = state.failed > 0
+                let tint: Color = failed ? .red : .accentColor
+                Button(action: action) {
+                    ZStack {
+                        if state.busy {
+                            Circle().stroke(tint.opacity(0.22), lineWidth: 2)
+                            // Never quite zero: a ring pinned at nothing reads as stalled.
+                            Circle()
+                                .trim(from: 0, to: max(state.fraction, 0.02))
+                                .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                                .animation(.easeInOut(duration: 0.3), value: state.fraction)
+                        }
+                        Image(systemName: DownloadBatchIndicator.symbol(for: state))
+                            .font(.system(size: state.busy ? 11 : 17, weight: .semibold))
+                            .foregroundStyle(tint)
                     }
-                    Image(systemName: DownloadBatchIndicator.symbol(for: state))
-                        .font(.system(size: state.busy ? 11 : 17, weight: .semibold))
-                        .foregroundStyle(tint)
+                    .frame(width: 26, height: 26)
                 }
-                .frame(width: 26, height: 26)
+                .accessibilityLabel(DownloadBatchIndicator.accessibilityLabel(for: state))
+                .accessibilityIdentifier("topBar.downloads")
+                .transition(.opacity.combined(with: .scale))
             }
-            .accessibilityLabel(DownloadBatchIndicator.accessibilityLabel(for: state))
-            .accessibilityIdentifier("topBar.downloads")
-            .transition(.opacity.combined(with: .scale))
         }
     }
 

@@ -1,3 +1,4 @@
+import Perception
 import Foundation
 import SwiftUI
 
@@ -72,45 +73,47 @@ struct AppLanguagePicker: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    ForEach(AppLanguage.all) { language in
-                        Button {
-                            Haptics.shared.play(.select)
-                            dismiss()
-                            onSelect(language)
-                        } label: {
-                            HStack {
-                                Text(language.name())
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                if language == selected {
-                                    Image(systemName: "checkmark")
-                                        .fontWeight(.semibold)
-                                        .foregroundStyle(Color.accentColor)
-                                        .accessibilityHidden(true)
+        WithPerceptionTracking {
+            NavigationStack {
+                List {
+                    Section {
+                        ForEach(AppLanguage.all) { language in
+                            Button {
+                                Haptics.shared.play(.select)
+                                dismiss()
+                                onSelect(language)
+                            } label: {
+                                HStack {
+                                    Text(language.name())
+                                        .foregroundStyle(.primary)
+                                    Spacer()
+                                    if language == selected {
+                                        Image(systemName: "checkmark")
+                                            .fontWeight(.semibold)
+                                            .foregroundStyle(Color.accentColor)
+                                            .accessibilityHidden(true)
+                                    }
                                 }
+                                .contentShape(Rectangle())
                             }
-                            .contentShape(Rectangle())
+                            .buttonStyle(SettingsRowButtonStyle())
+                            .accessibilityAddTraits(language == selected ? .isSelected : [])
                         }
-                        .buttonStyle(SettingsRowButtonStyle())
-                        .accessibilityAddTraits(language == selected ? .isSelected : [])
+                    } header: {
+                        Text(L10n.appLanguageDescription)
+                            .textCase(nil)
+                            .font(.footnote)
                     }
-                } header: {
-                    Text(L10n.appLanguageDescription)
-                        .textCase(nil)
-                        .font(.footnote)
+                }
+                .navigationTitle(L10n.appLanguage)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(L10n.cancel) { dismiss() }
+                    }
                 }
             }
-            .navigationTitle(L10n.appLanguage)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.cancel) { dismiss() }
-                }
-            }
+            .presentationDetents([.medium, .large])
         }
-        .presentationDetents([.medium, .large])
     }
 }

@@ -1,6 +1,6 @@
 import BitChordCore
 import Lyrics
-import Observation
+import Perception
 import SwiftUI
 import UIKit
 
@@ -69,7 +69,7 @@ func fitsOnCard(taken: Int, text: String?) -> Bool {
 /// none of them can be right on its own — the panel's rows, the bar under them, and the deck that
 /// stands down while a pick is open.
 @MainActor
-@Observable
+@Perceptible
 final class LyricsShareController {
     /// Whether the reader is choosing lines to put on a share card.
     private(set) var picking = false
@@ -92,11 +92,11 @@ final class LyricsShareController {
         picks.reduce(0) { total, index in total + (line(at: index)?.text.utf16.count ?? 0) }
     }
 
-    @ObservationIgnored private var song: Song?
-    @ObservationIgnored private var trackKey = ""
-    @ObservationIgnored private var lines: [LyricLine] = []
-    @ObservationIgnored private var subLines: [LyricLine]?
-    @ObservationIgnored private var artworkUrl: String?
+    @PerceptionIgnored private var song: Song?
+    @PerceptionIgnored private var trackKey = ""
+    @PerceptionIgnored private var lines: [LyricLine] = []
+    @PerceptionIgnored private var subLines: [LyricLine]?
+    @PerceptionIgnored private var artworkUrl: String?
 
     /// The panel's lines, index for index with the picks. The picks index into `lines`, and the
     /// panel outlives changes to it — another track or a re-fetched verse would otherwise leave a
@@ -233,24 +233,26 @@ struct LyricsPickBar: View {
     let onShare: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            PickAction(title: L10n.cancel, symbol: "xmark", accent: false, enabled: true) {
-                Haptics.shared.play(.tap)
-                onCancel()
+        WithPerceptionTracking {
+            HStack(spacing: 12) {
+                PickAction(title: L10n.cancel, symbol: "xmark", accent: false, enabled: true) {
+                    Haptics.shared.play(.tap)
+                    onCancel()
+                }
+                .accessibilityIdentifier("lyrics.pick.cancel")
+                PickAction(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: shareEnabled) {
+                    Haptics.shared.play(.select)
+                    onShare()
+                }
+                .accessibilityIdentifier("lyrics.pick.share")
             }
-            .accessibilityIdentifier("lyrics.pick.cancel")
-            PickAction(title: L10n.share, symbol: "square.and.arrow.up", accent: true, enabled: shareEnabled) {
-                Haptics.shared.play(.select)
-                onShare()
-            }
-            .accessibilityIdentifier("lyrics.pick.share")
+            .padding(12)
+            .background(Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255).opacity(0.92),
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .accessibilityIdentifier("lyrics.pickBar")
         }
-        .padding(12)
-        .background(Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255).opacity(0.92),
-                    in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .accessibilityIdentifier("lyrics.pickBar")
     }
 }
 
@@ -269,23 +271,25 @@ private struct PickAction: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .semibold))
-                Text(title)
-                    .font(.headline.weight(.bold))
-                    .lineLimit(1)
+        WithPerceptionTracking {
+            Button(action: action) {
+                HStack(spacing: 10) {
+                    Image(systemName: symbol)
+                        .font(.system(size: 19, weight: .semibold))
+                    Text(title)
+                        .font(.headline.weight(.bold))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(foreground)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 15)
+                .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
-            .foregroundStyle(foreground)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 15)
-            .background(background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .buttonStyle(.plain)
+            .disabled(!enabled)
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
     }
 
     private var background: Color {

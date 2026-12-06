@@ -1,6 +1,6 @@
 import Foundation
 import Network
-import Observation
+import Perception
 
 // Replaces AppSettings.watchConnection / meteredConnection (ConnectivityManager callbacks) with
 // NWPathMonitor (PORTING §4: "Network type").
@@ -55,13 +55,13 @@ public protocol NetworkStatusProviding: AnyObject, Sendable {
 /// on the main thread). Non-UI code reads ``status`` directly or iterates ``statusUpdates()``.
 /// Starts monitoring on init; status is ``NetworkStatus/offline`` until the first path arrives
 /// (typically within milliseconds).
-public final class NetworkMonitor: NetworkStatusProviding, Observable, @unchecked Sendable {
+public final class NetworkMonitor: NetworkStatusProviding, Perceptible, @unchecked Sendable {
     private let monitor: NWPathMonitor
     private let queue = DispatchQueue(label: "com.music.bitchord.network-monitor")
     private let lock = NSLock()
     private var current = NetworkStatus.offline
     private var continuations: [UUID: AsyncStream<NetworkStatus>.Continuation] = [:]
-    private let registrar = ObservationRegistrar()
+    private let registrar = PerceptionRegistrar()
 
     public init() {
         monitor = NWPathMonitor()

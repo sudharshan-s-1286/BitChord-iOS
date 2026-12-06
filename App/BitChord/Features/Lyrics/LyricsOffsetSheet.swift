@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import Lyrics
 import SwiftUI
@@ -40,78 +41,81 @@ struct LyricsOffsetSheet: View {
     @ScaledMetric(relativeTo: .title3) private var titleSize: CGFloat = 19
 
     var body: some View {
-        let control = LyricsOffsetControl(settings: settings)
-        VStack(spacing: 0) {
-            Text(L10n.lyricsOffset)
-                .font(.system(size: titleSize, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 4)
-                .accessibilityAddTraits(.isHeader)
-            Text(L10n.lyricsOffsetDescription)
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.55))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 4)
-                .padding(.top, 3)
-                .padding(.bottom, 14)
-
-            VStack(spacing: 8) {
-                Text(control.readout)
-                    .font(.system(.title, design: .default, weight: .semibold).monospacedDigit())
+        WithPerceptionTracking {
+            let control = LyricsOffsetControl(settings: settings)
+            VStack(spacing: 0) {
+                Text(L10n.lyricsOffset)
+                    .font(.system(size: titleSize, weight: .bold))
                     .foregroundStyle(.white)
-                    .contentTransition(.numericText(value: Double(control.offsetMs)))
-                    .animation(.snappy, value: control.offsetMs)
-                    .accessibilityIdentifier("lyricsOffset.readout")
-                HStack(spacing: 8) {
-                    OffsetStepButton(label: "−", accessibility: L10n.decreaseLyricsOffset, enabled: control.canDecrease) {
-                        Haptics.shared.play(.select)
-                        control.decrease()
-                    }
-                    .accessibilityIdentifier("lyricsOffset.decrease")
-                    // Android's ThinSlider; the system slider is its iOS counterpart.
-                    Slider(value: Binding(get: { control.fraction }, set: { control.setFraction($0) }), in: 0...1)
-                        .tint(.white)
-                        .accessibilityLabel(L10n.lyricsOffset)
-                        .accessibilityValue(control.readout)
-                    OffsetStepButton(label: "+", accessibility: L10n.increaseLyricsOffset, enabled: control.canIncrease) {
-                        Haptics.shared.play(.select)
-                        control.increase()
-                    }
-                    .accessibilityIdentifier("lyricsOffset.increase")
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 14)
-            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 4)
+                    .accessibilityAddTraits(.isHeader)
+                Text(L10n.lyricsOffsetDescription)
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 4)
+                    .padding(.top, 3)
+                    .padding(.bottom, 14)
 
-            Button {
-                Haptics.shared.play(.tap)
-                control.reset()
-            } label: {
-                Text(L10n.lyricsOffsetReset)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.white.opacity(control.canReset ? 0.8 : 0.35))
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 9)
-                    .contentShape(Capsule())
+                VStack(spacing: 8) {
+                    Text(control.readout)
+                        .font(.system(.title, design: .default, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        // numericText(value:) is iOS 17+; the rolling-digit transition is iOS 16.
+                        .contentTransition(.numericText())
+                        .animation(.snappyCompat, value: control.offsetMs)
+                        .accessibilityIdentifier("lyricsOffset.readout")
+                    HStack(spacing: 8) {
+                        OffsetStepButton(label: "−", accessibility: L10n.decreaseLyricsOffset, enabled: control.canDecrease) {
+                            Haptics.shared.play(.select)
+                            control.decrease()
+                        }
+                        .accessibilityIdentifier("lyricsOffset.decrease")
+                        // Android's ThinSlider; the system slider is its iOS counterpart.
+                        Slider(value: Binding(get: { control.fraction }, set: { control.setFraction($0) }), in: 0...1)
+                            .tint(.white)
+                            .accessibilityLabel(L10n.lyricsOffset)
+                            .accessibilityValue(control.readout)
+                        OffsetStepButton(label: "+", accessibility: L10n.increaseLyricsOffset, enabled: control.canIncrease) {
+                            Haptics.shared.play(.select)
+                            control.increase()
+                        }
+                        .accessibilityIdentifier("lyricsOffset.increase")
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 14)
+                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                Button {
+                    Haptics.shared.play(.tap)
+                    control.reset()
+                } label: {
+                    Text(L10n.lyricsOffsetReset)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white.opacity(control.canReset ? 0.8 : 0.35))
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(!control.canReset)
+                .padding(.top, 12)
+                .accessibilityIdentifier("lyricsOffset.reset")
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
-            .disabled(!control.canReset)
-            .padding(.top, 12)
-            .accessibilityIdentifier("lyricsOffset.reset")
-            Spacer(minLength: 0)
+            .padding(.horizontal, 16)
+            .padding(.top, 22)
+            .padding(.bottom, 20)
+            .frame(maxWidth: 640)
+            .environment(\.colorScheme, .dark)
+            .presentationDragIndicator(.visible)
+            .presentationBackgroundCompat { PlayerDrawerBackground() }
+            // A container: without this the identifier lands on every child and hides theirs.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("lyrics.offsetSheet")
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 22)
-        .padding(.bottom, 20)
-        .frame(maxWidth: 640)
-        .environment(\.colorScheme, .dark)
-        .presentationDragIndicator(.visible)
-        .presentationBackground { PlayerDrawerBackground() }
-        // A container: without this the identifier lands on every child and hides theirs.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("lyrics.offsetSheet")
     }
 }
 
@@ -122,16 +126,18 @@ private struct OffsetStepButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(.title2.weight(.regular))
-                .foregroundStyle(.white.opacity(enabled ? 0.85 : 0.25))
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+        WithPerceptionTracking {
+            Button(action: action) {
+                Text(label)
+                    .font(.title2.weight(.regular))
+                    .foregroundStyle(.white.opacity(enabled ? 0.85 : 0.25))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!enabled)
+            .accessibilityLabel(accessibility)
         }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .accessibilityLabel(accessibility)
     }
 }
 
@@ -141,15 +147,17 @@ struct PlayerDrawerBackground: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        ZStack {
-            if settings.reduceDynamicBlur {
-                Color(red: 0x12 / 255, green: 0x12 / 255, blue: 0x12 / 255)
-            } else {
-                Rectangle().fill(.regularMaterial)
-                Color(red: 0x12 / 255, green: 0x12 / 255, blue: 0x12 / 255).opacity(0.9)
+        WithPerceptionTracking {
+            ZStack {
+                if settings.reduceDynamicBlur {
+                    Color(red: 0x12 / 255, green: 0x12 / 255, blue: 0x12 / 255)
+                } else {
+                    Rectangle().fill(.regularMaterial)
+                    Color(red: 0x12 / 255, green: 0x12 / 255, blue: 0x12 / 255).opacity(0.9)
+                }
             }
+            .environment(\.colorScheme, .dark)
+            .ignoresSafeArea()
         }
-        .environment(\.colorScheme, .dark)
-        .ignoresSafeArea()
     }
 }

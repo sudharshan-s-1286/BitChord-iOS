@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import Foundation
 import InnerTube
@@ -172,12 +173,14 @@ struct CroppedArtwork: View {
     var placeholderSymbol: String = AppSymbol.musicNote
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        Color.clear
-            .frame(width: width, height: height ?? width)
-            .overlay { ArtworkImage(raw, pixels: pixels, cornerRadius: 0, placeholderSymbol: placeholderSymbol) }
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-            .accessibilityHidden(true)
+        WithPerceptionTracking {
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            Color.clear
+                .frame(width: width, height: height ?? width)
+                .overlay { ArtworkImage(raw, pixels: pixels, cornerRadius: 0, placeholderSymbol: placeholderSymbol) }
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .accessibilityHidden(true)
+        }
     }
 }

@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 
 // Ports playback/SleepTimer.kt and the service's watchSleepTimer.
 
@@ -14,7 +14,7 @@ import Observation
 /// Whoever owns the player sets ``onExpire`` to pause it. "End of this track" is reported through
 /// ``PlaybackQueueController/trackDidFinish()``, which consumes it.
 @MainActor
-@Observable
+@Perceptible
 public final class SleepTimer {
     /// Durations offered in the picker, in minutes.
     public static let presets = [15, 30, 45, 60]
@@ -34,10 +34,10 @@ public final class SleepTimer {
     public private(set) var afterTrack = false
 
     /// Called on the main actor when a timed preset runs out. The timer is already cancelled by then.
-    @ObservationIgnored public var onExpire: (@MainActor () -> Void)?
+    @PerceptionIgnored public var onExpire: (@MainActor () -> Void)?
 
-    @ObservationIgnored private let now: @Sendable () -> ContinuousClock.Instant
-    @ObservationIgnored private var expiry: Task<Void, Never>?
+    @PerceptionIgnored private let now: @Sendable () -> ContinuousClock.Instant
+    @PerceptionIgnored private var expiry: Task<Void, Never>?
 
     /// - Parameter now: the clock reading; tests pass a fixed instant.
     public init(now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }) {

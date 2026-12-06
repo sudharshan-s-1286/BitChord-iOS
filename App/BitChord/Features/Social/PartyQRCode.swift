@@ -1,3 +1,4 @@
+import Perception
 import ListenTogether
 import SwiftUI
 
@@ -17,26 +18,28 @@ struct PartyQRCode: View {
     @State private var matrix: PartyInviteQRMatrix?
 
     var body: some View {
-        // The square is painted before the code is ready, so the sheet does not reflow around it.
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(background)
-            .frame(width: size, height: size)
-            .overlay {
-                if let matrix {
-                    PartyQRModules(matrix: matrix, color: foreground)
-                        .padding(quietZone)
-                        .transition(.opacity)
+        WithPerceptionTracking {
+            // The square is painted before the code is ready, so the sheet does not reflow around it.
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(background)
+                .frame(width: size, height: size)
+                .overlay {
+                    if let matrix {
+                        PartyQRModules(matrix: matrix, color: foreground)
+                            .padding(quietZone)
+                            .transition(.opacity)
+                    }
                 }
-            }
-            .task(id: content) {
-                // Encoding walks the matrix several times; kept off the main thread.
-                let content = content
-                let made = await Task.detached(priority: .userInitiated) { PartyInviteQRMatrix.make(content: content) }.value
-                withAnimation(.easeIn(duration: 0.2)) { matrix = made }
-            }
-            .accessibilityElement()
-            .accessibilityLabel(L10n.listenTogetherScanQr)
-            .accessibilityIdentifier("partyQRCode")
+                .task(id: content) {
+                    // Encoding walks the matrix several times; kept off the main thread.
+                    let content = content
+                    let made = await Task.detached(priority: .userInitiated) { PartyInviteQRMatrix.make(content: content) }.value
+                    withAnimation(.easeIn(duration: 0.2)) { matrix = made }
+                }
+                .accessibilityElement()
+                .accessibilityLabel(L10n.listenTogetherScanQr)
+                .accessibilityIdentifier("partyQRCode")
+        }
     }
 }
 
@@ -46,13 +49,15 @@ struct PartyQRModules: View {
     let color: Color
 
     var body: some View {
-        Canvas { context, size in
-            for rect in Self.moduleRects(matrix, side: min(size.width, size.height)) {
-                let radius = rect.width * 0.3
-                context.fill(Path(roundedRect: rect, cornerRadius: radius, style: .continuous), with: .color(color))
+        WithPerceptionTracking {
+            Canvas { context, size in
+                for rect in Self.moduleRects(matrix, side: min(size.width, size.height)) {
+                    let radius = rect.width * 0.3
+                    context.fill(Path(roundedRect: rect, cornerRadius: radius, style: .continuous), with: .color(color))
+                }
             }
+            .drawingGroup()
         }
-        .drawingGroup()
     }
 
     /// Where each dark module is drawn: 86% of its cell, centred in it.

@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import InnerTube
 import PlaybackQueue
@@ -44,44 +45,46 @@ struct LibraryShowAllScreen: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let available = proxy.size.width - CollectionsMetrics.gutter * 2
-            let count = CollectionsMetrics.gridColumns(available: available)
-            let columns = Array(repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count)
-            ScrollView {
-                switch shelf {
-                case .loading:
-                    ListSkeleton()
-                case .error(let message):
-                    MessageState(message: message, actionLabel: L10n.retry) { Task { await reload() } }
-                case .success(let loaded):
-                    let sorted = loaded.pinnedFirst(settings.pinnedPlaylists).sortedForLibrary(settings.librarySort)
-                    LazyVGrid(columns: columns, spacing: 20) {
-                        if isPlaylists {
-                            NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic, width: nil) {
-                                model.router.present(.playlistPicker([]))
+        WithPerceptionTracking {
+            GeometryReader { proxy in
+                let available = proxy.size.width - CollectionsMetrics.gutter * 2
+                let count = CollectionsMetrics.gridColumns(available: available)
+                let columns = Array(repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count)
+                ScrollView {
+                    switch shelf {
+                    case .loading:
+                        ListSkeleton()
+                    case .error(let message):
+                        MessageState(message: message, actionLabel: L10n.retry) { Task { await reload() } }
+                    case .success(let loaded):
+                        let sorted = loaded.pinnedFirst(settings.pinnedPlaylists).sortedForLibrary(settings.librarySort)
+                        LazyVGrid(columns: columns, spacing: 20) {
+                            if isPlaylists {
+                                NewShelfCard(label: L10n.newPlaylist, subtitle: L10n.savedToYoutubeMusic, width: nil) {
+                                    model.router.present(.playlistPicker([]))
+                                }
+                            }
+                            ForEach(Array(sorted.items.enumerated()), id: \.offset) { index, item in
+                                LibraryShelfCard(item: item, width: nil, isPinned: item.browseId.map(settings.pinnedPlaylists.contains) ?? false)
+                                    .onTapGesture { open(item) }
+                                    .onLongPressGesture(minimumDuration: 0.4) { longPress(item) }
+                                    .accessibilityAddTraits(.isButton)
+                                    .accessibilityIdentifier("libraryCard")
+                                    .prefetchingCovers(after: index, in: sorted.items, pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
                             }
                         }
-                        ForEach(Array(sorted.items.enumerated()), id: \.offset) { index, item in
-                            LibraryShelfCard(item: item, width: nil, isPinned: item.browseId.map(settings.pinnedPlaylists.contains) ?? false)
-                                .onTapGesture { open(item) }
-                                .onLongPressGesture(minimumDuration: 0.4) { longPress(item) }
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityIdentifier("libraryCard")
-                                .prefetchingCovers(after: index, in: sorted.items, pixels: ArtworkSize.card) { [$0.thumbnailUrl] }
-                        }
+                        .padding(.horizontal, CollectionsMetrics.gutter)
+                        .padding(.vertical, 12)
                     }
-                    .padding(.horizontal, CollectionsMetrics.gutter)
-                    .padding(.vertical, 12)
                 }
+                .collectionsListBottomInset()
             }
-            .collectionsListBottomInset()
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .task { if !isLibraryShelf, remote.isLoading { await reload() } }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("screen.libraryShowAll")
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .task { if !isLibraryShelf, remote.isLoading { await reload() } }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("screen.libraryShowAll")
     }
 
     private func reload() async {

@@ -13,20 +13,18 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Xcode 16 supports iOS 16 deployment target and arm64 device builds.
-  # macos-14 (M1) ships Xcode 16.x.
-  DEVELOPER_DIR: /Applications/Xcode_16.2.app/Contents/Developer
   WORKSPACE: BitChord.xcworkspace
   SCHEME: BitChord
   BUNDLE_ID: app.personal.bitchord.ios
   WIDGET_BUNDLE_ID: app.personal.bitchord.ios.widget
   SHARE_BUNDLE_ID: app.personal.bitchord.ios.share
   APP_GROUP: group.app.personal.bitchord.ios
+  SOURCE_PACKAGES: .spm-cache
 
 jobs:
   build-ipa:
     name: Build unsigned Release IPA (iOS 16 / arm64)
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 90
 
     steps:
@@ -34,155 +32,143 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ── 2. Tool versions ─────────────────────────────────────────────────────
-      - name: Show Xcode and Swift versions
-        run: |
-          xcodebuild -version
-          swift --version
-          sysctl -n hw.ncpu
-
-      # ── 3. Select Xcode 16.2 (ships on macos-14) ─────────────────────────────
+      # ── 2. Select a toolchain that can compile the iOS 16 deployment target ───
+      # macos-15 ships Xcode 16.4 (Swift 6.1). swift-perception 1.x requires
+      # swift-syntax < 602, which Xcode 16.4 satisfies. Fall back to the image
+      # default when the pinned one is absent, and fail early if none is usable.
       - name: Select Xcode
-        run: sudo xcode-select -s "$DEVELOPER_DIR"
+        run: |
+          set -euo pipefail
+          echo "Available Xcodes:"
+          ls -d /Applications/Xcode*.app || true
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          elif [ -d /Applications/Xcode.app ]; then
+            sudo xcode-select -s /Applications/Xcode.app
+          else
+            pick=$(ls -d /Applications/Xcode*.app | sort | tail -1)
+            sudo xcode-select -s "$pick"
+          fi
+          echo "DEVELOPER_DIR=$(xcode-select -p)" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          swift --version
+
+      # ── 3. Verify the identifiers are the permanent ones (no CI rewriting) ────
+      - name: Check identifiers and deployment target
+        run: |
+          set -euo pipefail
+          PBX=App/BitChord.xcodeproj/project.pbxproj
+          if grep -q 'PRODUCT_BUNDLE_IDENTIFIER = com\.music\.bitchord' "$PBX"; then
+            echo "ERROR: project still carries the upstream bundle identifiers"; exit 1
+          fi
+          grep -q 'PRODUCT_BUNDLE_IDENTIFIER = app\.personal\.bitchord\.ios;' "$PBX"
+          grep -q 'PRODUCT_BUNDLE_IDENTIFIER = app\.personal\.bitchord\.ios\.widget;' "$PBX"
+          grep -q 'PRODUCT_BUNDLE_IDENTIFIER = app\.personal\.bitchord\.ios\.share;' "$PBX"
+          grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 16\.0;' "$PBX"
+          for f in App/Config/*.entitlements App/Shared/SharedConstants.swift; do
+            if grep -q 'group\.com\.music\.bitchord' "$f"; then
+              echo "ERROR: $f still carries the upstream app group"; exit 1
+            fi
+            grep -q "$APP_GROUP" "$f"
+          done
 
       # ── 4. Cache Swift packages ───────────────────────────────────────────────
       - name: Cache Swift packages
         uses: actions/cache@v4
         with:
           path: .spm-cache
-          key: spm-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved') }}
+          key: spm-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved') }}-${{ hashFiles('BitChordKit/Package.swift') }}
           restore-keys: spm-${{ runner.os }}-
 
-      # ── 5. Patch bundle identifiers and app group for personal signing ────────
-      - name: Patch identifiers for personal signing
-        run: |
-          set -euo pipefail
-          # project.pbxproj: replace original bundle IDs
-          sed -i '' \
-            's/com\.music\.bitchord\b/app.personal.bitchord.ios/g' \
-            App/BitChord.xcodeproj/project.pbxproj
-          sed -i '' \
-            's/com\.music\.bitchord\.widget/app.personal.bitchord.ios.widget/g' \
-            App/BitChord.xcodeproj/project.pbxproj
-          sed -i '' \
-            's/com\.music\.bitchord\.share/app.personal.bitchord.ios.share/g' \
-            App/BitChord.xcodeproj/project.pbxproj
-
-          # Entitlements: replace app group
-          for f in App/Config/*.entitlements; do
-            sed -i '' \
-              's/group\.com\.music\.bitchord/group.app.personal.bitchord.ios/g' "$f"
-          done
-
-          # SharedConstants.swift: replace app group
-          sed -i '' \
-            's/group\.com\.music\.bitchord/group.app.personal.bitchord.ios/g' \
-            App/Shared/SharedConstants.swift
-
-          echo "Identifiers patched."
-
-      # ── 6. Resolve Swift packages ─────────────────────────────────────────────
+      # ── 5. Resolve Swift packages ─────────────────────────────────────────────
+      # The checked-in Package.resolved predates swift-perception; resolution adds
+      # it (and its swift-syntax / xctest-dynamic-overlay graph) on the runner.
       - name: Resolve Swift packages
         run: |
-          set -o pipefail
-          xcodebuild -resolvePackageDependencies \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -clonedSourcePackagesDirPath .spm-cache \
-            | xcbeautify --quiet --is-ci || true
-
-      # ── 7. Build Release for generic iOS device (arm64) ───────────────────────
-      - name: Build Release (arm64 device)
-        run: |
-          set -o pipefail
-          xcodebuild build \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath .derived-release \
-            -clonedSourcePackagesDirPath .spm-cache \
-            -jobs "$(sysctl -n hw.ncpu)" \
-            IPHONEOS_DEPLOYMENT_TARGET=16.0 \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            ARCHS=arm64 \
-            ONLY_ACTIVE_ARCH=NO \
-            -skipPackagePluginValidation \
-            -skipMacroValidation \
-            COMPILER_INDEX_STORE_ENABLE=NO \
-            | xcbeautify --is-ci --renderer github-actions
-
-      # ── 8. Package unsigned IPA ───────────────────────────────────────────────
-      - name: Package unsigned IPA
-        run: |
           set -euo pipefail
-          APP=".derived-release/Build/Products/Release-iphoneos/BitChord.app"
-          [ -d "$APP" ] || { echo "ERROR: BitChord.app not found at $APP"; ls .derived-release/Build/Products/ || true; exit 1; }
-
-          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Info.plist")
-          BUILD=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$APP/Info.plist")
-          echo "Version: $VERSION  Build: $BUILD"
-
-          STAGE=$(mktemp -d)
-          trap 'rm -rf "$STAGE"' EXIT
-          mkdir -p "$STAGE/Payload"
-          cp -R "$APP" "$STAGE/Payload/"
-          STAGED="$STAGE/Payload/BitChord.app"
-
-          # Ad-hoc sign: frameworks first, then extensions, then the app
-          find "$STAGED" -name "*.framework" -type d -prune | while read -r fw; do
-            codesign --force --sign - --timestamp=none "$fw"
+          for attempt in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -clonedSourcePackagesDirPath "$SOURCE_PACKAGES"; then
+              exit 0
+            fi
+            echo "resolve attempt $attempt failed; retrying"
+            sleep $((attempt * 15))
           done
-          if [ -d "$STAGED/PlugIns/BitChordWidgetExtension.appex" ]; then
-            codesign --force --sign - --timestamp=none \
-              --entitlements App/Config/BitChordWidget.entitlements \
-              "$STAGED/PlugIns/BitChordWidgetExtension.appex"
-          fi
-          if [ -d "$STAGED/PlugIns/BitChordShareExtension.appex" ]; then
-            codesign --force --sign - --timestamp=none \
-              --entitlements App/Config/BitChordShare.entitlements \
-              "$STAGED/PlugIns/BitChordShareExtension.appex"
-          fi
-          codesign --force --sign - --timestamp=none \
-            --entitlements App/Config/BitChord.entitlements \
-            "$STAGED"
+          exit 1
 
-          mkdir -p build
-          OUT="build/BitChord-ios16-${VERSION}-${BUILD}.ipa"
-          (cd "$STAGE" && zip -qry - Payload) > "$OUT"
-          echo "IPA_PATH=$OUT" >> "$GITHUB_ENV"
-          echo "IPA_NAME=BitChord-ios16-${VERSION}-${BUILD}.ipa" >> "$GITHUB_ENV"
-          SIZE=$(du -sh "$OUT" | cut -f1)
-          echo "Packaged: $OUT ($SIZE)"
-
-      # ── 9. Validate IPA ───────────────────────────────────────────────────────
-      - name: Validate IPA
+      # ── 6. Build + package the full IPA (app, widget, Share) ──────────────────
+      - name: Build and package full IPA
         run: |
           set -euo pipefail
-          IPA="$IPA_PATH"
-          echo "=== IPA validation ==="
-          # Check it is a valid zip
-          unzip -t "$IPA" > /dev/null && echo "ZIP structure: OK"
-          # Check Payload/BitChord.app exists
-          unzip -l "$IPA" | grep -q "Payload/BitChord.app/Info.plist" && echo "Info.plist: found"
-          # Check bundle ID was patched
-          TMPDIR=$(mktemp -d)
-          unzip -q "$IPA" -d "$TMPDIR"
-          ACTUAL_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$TMPDIR/Payload/BitChord.app/Info.plist")
-          echo "Bundle ID: $ACTUAL_ID"
-          [ "$ACTUAL_ID" = "$BUNDLE_ID" ] && echo "Bundle ID: CORRECT" || echo "WARNING: Bundle ID mismatch (got $ACTUAL_ID)"
-          # Check min OS version
-          MIN_OS=$(/usr/libexec/PlistBuddy -c "Print MinimumOSVersion" "$TMPDIR/Payload/BitChord.app/Info.plist" 2>/dev/null || echo "not set")
-          echo "MinimumOSVersion: $MIN_OS"
-          # Check app group in entitlements
-          codesign -d --entitlements - "$TMPDIR/Payload/BitChord.app" 2>/dev/null | grep -o 'group\.app\.personal\.bitchord\.ios' | head -1 && echo "App group: OK" || echo "App group: not found (expected for unsigned)"
-          rm -rf "$TMPDIR"
-          echo "=== Validation complete ==="
+          JOBS=$(sysctl -n hw.ncpu) \
+          SOURCE_PACKAGES="$SOURCE_PACKAGES" \
+          IPA_OUTPUT_FILE="$RUNNER_TEMP/full-ipa.txt" \
+          bash scripts/make-ipa.sh
+          echo "IPA_PATH=$(cat "$RUNNER_TEMP/full-ipa.txt")" >> "$GITHUB_ENV"
+          echo "IPA_NAME=$(basename "$(cat "$RUNNER_TEMP/full-ipa.txt")")" >> "$GITHUB_ENV"
 
-      # ── 10. Upload IPA artifact ───────────────────────────────────────────────
-      - name: Upload IPA
+      # ── 7. Build + package a no-extensions IPA for free-account sideloading ───
+      # Free provisioning profiles have no App Groups. Dropping the widget and
+      # Share extension keeps the main app installable; playback is unaffected.
+      - name: Build and package no-extensions IPA
+        run: |
+          set -euo pipefail
+          STRIP_EXTENSIONS=1 \
+          IPA_SUFFIX=noext \
+          JOBS=$(sysctl -n hw.ncpu) \
+          SOURCE_PACKAGES="$SOURCE_PACKAGES" \
+          IPA_OUTPUT_FILE="$RUNNER_TEMP/noext-ipa.txt" \
+          bash scripts/make-ipa.sh
+          echo "IPA_NOEXT_PATH=$(cat "$RUNNER_TEMP/noext-ipa.txt")" >> "$GITHUB_ENV"
+          echo "IPA_NOEXT_NAME=$(basename "$(cat "$RUNNER_TEMP/noext-ipa.txt")")" >> "$GITHUB_ENV"
+
+      # ── 8. Validate both IPAs ─────────────────────────────────────────────────
+      - name: Validate IPAs
+        run: |
+          set -euo pipefail
+          check() {
+            IPA="$1"; STRIPPED="$2"
+            echo "=== validating $(basename "$IPA") ==="
+            unzip -t "$IPA" > /dev/null
+            DIR=$(mktemp -d)
+            ditto -x -k "$IPA" "$DIR"
+            APP="$DIR/Payload/BitChord.app"
+            [ -d "$APP" ] || { echo "ERROR: no Payload/BitChord.app"; exit 1; }
+
+            BID=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")
+            [ "$BID" = "$BUNDLE_ID" ] || { echo "ERROR: app bundle id is $BID"; exit 1; }
+            MIN=$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$APP/Info.plist")
+            [ "$MIN" = "16.0" ] || { echo "ERROR: MinimumOSVersion is $MIN"; exit 1; }
+            lipo -archs "$APP/BitChord" | grep -qw arm64 || { echo "ERROR: app binary is not arm64"; exit 1; }
+            codesign --verify --deep --strict --verbose=2 "$APP"
+
+            ENT=$(codesign -d --entitlements :- "$APP" 2>/dev/null)
+            grep -q "$APP_GROUP" <<<"$ENT" || { echo "ERROR: app lacks the app group"; exit 1; }
+
+            if [ "$STRIPPED" = "1" ]; then
+              [ ! -d "$APP/PlugIns" ] || { echo "ERROR: no-extensions IPA still has PlugIns"; exit 1; }
+            else
+              for ext in "BitChordWidgetExtension:$WIDGET_BUNDLE_ID" "BitChordShareExtension:$SHARE_BUNDLE_ID"; do
+                name=${ext%%:*}; want=${ext##*:}
+                path="$APP/PlugIns/$name.appex"
+                [ -d "$path" ] || { echo "ERROR: missing $name.appex"; exit 1; }
+                got=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$path/Info.plist")
+                [ "$got" = "$want" ] || { echo "ERROR: $name bundle id is $got"; exit 1; }
+                eent=$(codesign -d --entitlements :- "$path" 2>/dev/null)
+                grep -q "$APP_GROUP" <<<"$eent" || { echo "ERROR: $name lacks the app group"; exit 1; }
+              done
+            fi
+            rm -rf "$DIR"
+            echo "OK: $(basename "$IPA")"
+          }
+          check "$IPA_PATH" 0
+          check "$IPA_NOEXT_PATH" 1
+
+      # ── 9. Upload artefacts ───────────────────────────────────────────────────
+      - name: Upload full IPA
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.IPA_NAME }}
@@ -190,18 +176,30 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      # ── 11. Summary ───────────────────────────────────────────────────────────
+      - name: Upload no-extensions IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_NOEXT_NAME }}
+          path: ${{ env.IPA_NOEXT_PATH }}
+          retention-days: 30
+          if-no-files-found: error
+
+      # ── 10. Summary ───────────────────────────────────────────────────────────
       - name: Build summary
         run: |
-          SIZE=$(du -sh "$IPA_PATH" | cut -f1)
-          echo "## iOS 16 IPA Build Complete" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Field | Value |" >> "$GITHUB_STEP_SUMMARY"
-          echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
-          echo "| IPA | \`$IPA_NAME\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Size | $SIZE |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Bundle ID | \`$BUNDLE_ID\` |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Deployment Target | iOS 16.0 |" >> "$GITHUB_STEP_SUMMARY"
-          echo "| Architecture | arm64 |" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download the IPA from the **Artifacts** section above, then install with Sideloadly." >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          {
+            echo "## iOS 16 IPA build complete"
+            echo ""
+            echo "| Field | Value |"
+            echo "|-------|-------|"
+            echo "| Full IPA | \`$IPA_NAME\` ($(du -sh "$IPA_PATH" | cut -f1)) |"
+            echo "| No-extensions IPA | \`$IPA_NOEXT_NAME\` ($(du -sh "$IPA_NOEXT_PATH" | cut -f1)) |"
+            echo "| Bundle ID | \`$BUNDLE_ID\` |"
+            echo "| Deployment target | iOS 16.0 |"
+            echo "| Architecture | arm64 |"
+            echo "| Xcode | \`$(xcodebuild -version | head -1)\` |"
+            echo ""
+            echo "Use the full IPA when the signing account supports App Groups; use the"
+            echo "no-extensions IPA for a free personal team. See \`docs/IOS16_BUILD_AND_INSTALL.md\`."
+          } >> "$GITHUB_STEP_SUMMARY"

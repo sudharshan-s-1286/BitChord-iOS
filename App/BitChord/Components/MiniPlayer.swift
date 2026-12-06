@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import SwiftUI
 
@@ -46,8 +47,10 @@ struct MiniPlayer: View {
     @GestureState private var dragging = false
 
     var body: some View {
-        if let song = player.currentSong {
-            content(song)
+        WithPerceptionTracking {
+            if let song = player.currentSong {
+                content(song)
+            }
         }
     }
 
@@ -261,18 +264,20 @@ private struct MiniPlayerProgress: View {
     @Environment(PlayerController.self) private var player
 
     var body: some View {
-        let duration = player.duration
-        let position = player.position
-        let fraction = duration > 0 ? min(max(position / duration, 0), 1) : 0
-        GeometryReader { proxy in
-            Capsule()
-                .fill(Color.primary.opacity(0.55))
-                .frame(width: proxy.size.width * fraction, height: 2)
+        WithPerceptionTracking {
+            let duration = player.duration
+            let position = player.position
+            let fraction = duration > 0 ? min(max(position / duration, 0), 1) : 0
+            GeometryReader { proxy in
+                Capsule()
+                    .fill(Color.primary.opacity(0.55))
+                    .frame(width: proxy.size.width * fraction, height: 2)
+            }
+            .frame(height: 2)
+            .accessibilityElement()
+            .accessibilityIdentifier("miniPlayer.progress")
+            .accessibilityLabel(L10n.nowPlaying)
+            .accessibilityValue(String(format: "%.1f", position))
         }
-        .frame(height: 2)
-        .accessibilityElement()
-        .accessibilityIdentifier("miniPlayer.progress")
-        .accessibilityLabel(L10n.nowPlaying)
-        .accessibilityValue(String(format: "%.1f", position))
     }
 }

@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import SwiftUI
 import Theming
@@ -19,12 +20,14 @@ struct SheetActionRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            SheetActionRowLabel(symbol: symbol, label: label, value: value, tint: tint, accent: accent, enabled: enabled)
+        WithPerceptionTracking {
+            Button(action: action) {
+                SheetActionRowLabel(symbol: symbol, label: label, value: value, tint: tint, accent: accent, enabled: enabled)
+            }
+            .buttonStyle(SheetRowButtonStyle())
+            .disabled(!enabled)
+            .accessibilityIdentifier(identifier ?? "")
         }
-        .buttonStyle(SheetRowButtonStyle())
-        .disabled(!enabled)
-        .accessibilityIdentifier(identifier ?? "")
     }
 }
 
@@ -39,27 +42,29 @@ struct SheetActionRowLabel: View {
     var trailing: AnyView?
 
     var body: some View {
-        HStack(spacing: 18) {
-            Image(systemName: symbol)
-                .font(.system(size: 19, weight: .regular))
-                .foregroundStyle((tint ?? .primary).opacity(enabled ? 1 : 0.4))
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            Text(label)
-                .font(CollectionsType.body)
-                .foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.4))
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let value {
-                Text(value)
+        WithPerceptionTracking {
+            HStack(spacing: 18) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .regular))
+                    .foregroundStyle((tint ?? .primary).opacity(enabled ? 1 : 0.4))
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                Text(label)
                     .font(CollectionsType.body)
-                    .foregroundStyle(accent.opacity(enabled ? 1 : 0.4))
-                    .lineLimit(1)
+                    .foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.4))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let value {
+                    Text(value)
+                        .font(CollectionsType.body)
+                        .foregroundStyle(accent.opacity(enabled ? 1 : 0.4))
+                        .lineLimit(1)
+                }
+                if let trailing { trailing }
             }
-            if let trailing { trailing }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, 14)
-        .contentShape(Rectangle())
     }
 }
 
@@ -77,22 +82,24 @@ struct SheetTrackHeader: View {
     var subtitleColor: Color = .secondary
 
     var body: some View {
-        HStack(spacing: 14) {
-            ArtworkImage(song: song, pixels: ArtworkSize.row, cornerRadius: AppTheme.artCorner)
-                .artworkFrame(52, cornerRadius: AppTheme.artCorner)
-            VStack(alignment: .leading, spacing: 2) {
-                ExplicitSongTitle(song: song, font: CollectionsType.title)
-                Text(song.artist)
-                    .font(CollectionsType.bodySmall)
-                    .foregroundStyle(subtitleColor)
-                    .lineLimit(1)
+        WithPerceptionTracking {
+            HStack(spacing: 14) {
+                ArtworkImage(song: song, pixels: ArtworkSize.row, cornerRadius: AppTheme.artCorner)
+                    .artworkFrame(52, cornerRadius: AppTheme.artCorner)
+                VStack(alignment: .leading, spacing: 2) {
+                    ExplicitSongTitle(song: song, font: CollectionsType.title)
+                    Text(song.artist)
+                        .font(CollectionsType.bodySmall)
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -101,15 +108,17 @@ struct SheetHeading: View {
     let text: String
 
     var body: some View {
-        // As given: only "Who can see it" is set in capitals, by its caller (PlaylistPickerSheet.kt).
-        Text(text)
-            .font(CollectionsType.label)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 22)
-            .padding(.top, 16)
-            .padding(.bottom, 4)
-            .accessibilityAddTraits(.isHeader)
+        WithPerceptionTracking {
+            // As given: only "Who can see it" is set in capitals, by its caller (PlaylistPickerSheet.kt).
+            Text(text)
+                .font(CollectionsType.label)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 22)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 }
 
@@ -119,7 +128,9 @@ struct SheetDivider: View {
     var vertical: CGFloat = 0
 
     var body: some View {
-        Rectangle().fill(color).frame(height: 0.5).padding(.vertical, vertical).accessibilityHidden(true)
+        WithPerceptionTracking {
+            Rectangle().fill(color).frame(height: 0.5).padding(.vertical, vertical).accessibilityHidden(true)
+        }
     }
 }
 
@@ -130,33 +141,35 @@ struct SheetPanelHeader: View {
     var onBack: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 4) {
-            if let onBack {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.backward")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+        WithPerceptionTracking {
+            HStack(spacing: 4) {
+                if let onBack {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.backward")
+                            .font(.system(size: 18, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.back)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.back)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title)
-                    .font(CollectionsType.titleLarge)
-                    .accessibilityAddTraits(.isHeader)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(CollectionsType.bodySmall)
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title)
+                        .font(CollectionsType.titleLarge)
+                        .accessibilityAddTraits(.isHeader)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(CollectionsType.bodySmall)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, onBack == nil ? 22 : 8)
+            .padding(.trailing, 22)
+            .padding(.bottom, 8)
+            .padding(.top, 8)
         }
-        .padding(.leading, onBack == nil ? 22 : 8)
-        .padding(.trailing, 22)
-        .padding(.bottom, 8)
-        .padding(.top, 8)
     }
 }
 
@@ -167,22 +180,24 @@ struct TintedSheetBackground: View {
     let palette: ArtworkPalette
 
     var body: some View {
-        ZStack {
-            palette.backgroundColor
-            GeometryReader { proxy in
-                ArtworkImage(artwork, pixels: ArtworkSize.row, cornerRadius: 0)
-                    .frame(width: proxy.size.width, height: proxy.size.width)
-                    .blur(radius: 50, opaque: true)
-                    .opacity(0.55)
-                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+        WithPerceptionTracking {
+            ZStack {
+                palette.backgroundColor
+                GeometryReader { proxy in
+                    ArtworkImage(artwork, pixels: ArtworkSize.row, cornerRadius: 0)
+                        .frame(width: proxy.size.width, height: proxy.size.width)
+                        .blur(radius: 50, opaque: true)
+                        .opacity(0.55)
+                        .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+                }
+                LinearGradient(stops: [
+                    .init(color: palette.wash.withAlpha(0.35).color, location: 0),
+                    .init(color: palette.background.color, location: 0.75),
+                ], startPoint: .top, endPoint: .bottom)
             }
-            LinearGradient(stops: [
-                .init(color: palette.wash.withAlpha(0.35).color, location: 0),
-                .init(color: palette.background.color, location: 0.75),
-            ], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
         }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
     }
 }
 
@@ -195,29 +210,31 @@ struct PillNameField: View {
     let onSubmit: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            TextField(placeholder, text: $text)
-                .font(CollectionsType.body)
-                .focused(focused)
-                .submitLabel(.done)
-                .onSubmit(onSubmit)
-                .accessibilityIdentifier("playlist.nameField")
-            if showsClear && !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
+        WithPerceptionTracking {
+            HStack(spacing: 8) {
+                TextField(placeholder, text: $text)
+                    .font(CollectionsType.body)
+                    .focused(focused)
+                    .submitLabel(.done)
+                    .onSubmit(onSubmit)
+                    .accessibilityIdentifier("playlist.nameField")
+                if showsClear && !text.isEmpty {
+                    Button {
+                        text = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.clearName)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.clearName)
             }
+            .padding(12)
+            .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(.horizontal, 22)
+            .padding(.vertical, 16)
         }
-        .padding(12)
-        .background(Color(.secondarySystemFill), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .padding(.horizontal, 22)
-        .padding(.vertical, 16)
     }
 }
 
@@ -244,25 +261,27 @@ struct RenamePlaylistForm: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            SheetPanelHeader(title: L10n.renamePlaylist, onBack: onBack)
-            SheetDivider()
-            PillNameField(placeholder: L10n.playlistName, text: $name, focused: $focused, showsClear: false, onSubmit: submit)
-            Button(action: submit) {
-                Text(L10n.saveName).font(CollectionsType.title).frame(maxWidth: .infinity)
+        WithPerceptionTracking {
+            VStack(spacing: 0) {
+                SheetPanelHeader(title: L10n.renamePlaylist, onBack: onBack)
+                SheetDivider()
+                PillNameField(placeholder: L10n.playlistName, text: $name, focused: $focused, showsClear: false, onSubmit: submit)
+                Button(action: submit) {
+                    Text(L10n.saveName).font(CollectionsType.title).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .buttonBorderShape(.capsule)
+                .disabled(!canSave)
+                .padding(.horizontal, 22)
+                .accessibilityIdentifier("playlist.saveName")
+                Spacer(minLength: 28)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .buttonBorderShape(.capsule)
-            .disabled(!canSave)
-            .padding(.horizontal, 22)
-            .accessibilityIdentifier("playlist.saveName")
-            Spacer(minLength: 28)
+            // The form exists to be typed into.
+            .onAppear { focused = true }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("sheet.renamePlaylist")
         }
-        // The form exists to be typed into.
-        .onAppear { focused = true }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("sheet.renamePlaylist")
     }
 
     private func submit() {

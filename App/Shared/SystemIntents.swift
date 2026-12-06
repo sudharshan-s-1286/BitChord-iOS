@@ -57,7 +57,7 @@ enum SystemIntentBridge {
 }
 
 /// Play / pause (`ACTION_TOGGLE`).
-struct TogglePlaybackIntent: AudioPlaybackIntent {
+struct TogglePlaybackIntent: AppIntent {
     static var title: LocalizedStringResource = LocalizedStringResource("widget_play", defaultValue: "Play")
     static var isDiscoverable = false
     static var openAppWhenRun = false
@@ -70,7 +70,7 @@ struct TogglePlaybackIntent: AudioPlaybackIntent {
 }
 
 /// Next (`ACTION_NEXT`).
-struct NextTrackIntent: AudioPlaybackIntent {
+struct NextTrackIntent: AppIntent {
     static var title: LocalizedStringResource = LocalizedStringResource("widget_next", defaultValue: "Next")
     static var isDiscoverable = false
     static var openAppWhenRun = false
@@ -83,7 +83,7 @@ struct NextTrackIntent: AudioPlaybackIntent {
 }
 
 /// Previous (`ACTION_PREVIOUS`).
-struct PreviousTrackIntent: AudioPlaybackIntent {
+struct PreviousTrackIntent: AppIntent {
     static var title: LocalizedStringResource = LocalizedStringResource("widget_previous", defaultValue: "Previous")
     static var isDiscoverable = false
     static var openAppWhenRun = false
@@ -96,7 +96,7 @@ struct PreviousTrackIntent: AudioPlaybackIntent {
 }
 
 /// Like / remove from liked (`ACTION_LIKE`, the 4×1 widget's heart).
-struct ToggleLikeIntent: AudioPlaybackIntent {
+struct ToggleLikeIntent: AppIntent {
     static var title: LocalizedStringResource = LocalizedStringResource("like", defaultValue: "Like")
     static var isDiscoverable = false
     static var openAppWhenRun = false
@@ -109,7 +109,7 @@ struct ToggleLikeIntent: AudioPlaybackIntent {
 }
 
 /// Shuffle on / off (`ACTION_SHUFFLE`, the 4×1 widget).
-struct ToggleShuffleIntent: AudioPlaybackIntent {
+struct ToggleShuffleIntent: AppIntent {
     static var title: LocalizedStringResource = LocalizedStringResource("shuffle", defaultValue: "Shuffle")
     static var isDiscoverable = false
     static var openAppWhenRun = false
@@ -120,3 +120,22 @@ struct ToggleShuffleIntent: AudioPlaybackIntent {
         return .result()
     }
 }
+
+// AudioPlaybackIntent is iOS 17+. The intents themselves are plain AppIntents on iOS 16
+// (interactive widget buttons do not exist there); on iOS 17 they gain the audio-playback
+// conformance that keeps a widget tap in the app's process instead of opening the app.
+@available(iOS 17.0, *)
+extension TogglePlaybackIntent: AudioPlaybackIntent {}
+
+@available(iOS 17.0, *)
+extension NextTrackIntent: AudioPlaybackIntent {}
+
+@available(iOS 17.0, *)
+extension PreviousTrackIntent: AudioPlaybackIntent {}
+
+@available(iOS 17.0, *)
+extension ToggleLikeIntent: AudioPlaybackIntent {}
+
+@available(iOS 17.0, *)
+extension ToggleShuffleIntent: AudioPlaybackIntent {}
+

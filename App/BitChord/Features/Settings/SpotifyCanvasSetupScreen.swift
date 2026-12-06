@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import SwiftUI
 
@@ -13,49 +14,51 @@ struct SpotifyCanvasSetupScreen: View {
     @State private var loaded = false
 
     var body: some View {
-        @Bindable var settings = settings
-        List {
-            Section {
-                Text(L10n.spotifyCanvasSetupDescription)
-                    .font(.body)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
-            }
-            Section {
-                SettingsToggleRow(title: L10n.spotifyCanvasAutoHide, subtitle: L10n.spotifyCanvasAutoHideSubtitle,
-                                  isOn: $settings.spotifyCanvasAutoHide)
-                SettingsToggleRow(title: L10n.prioritizeSpotifyCanvas, subtitle: L10n.prioritizeSpotifyCanvasSubtitle,
-                                  isOn: $settings.prioritizeSpotifyCanvas)
-            } footer: {
-                Text(L10n.spotifyCanvasSetupSteps)
-            }
-            Section {
-                SecureField(L10n.spdcToken, text: $tokenInput)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .textContentType(.password)
-                    .accessibilityIdentifier("spotifyCanvas.token")
-            } header: {
-                Text(L10n.spdcToken)
-            }
-            Section {
-                Button {
-                    settings.spotifySpdcToken = tokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                    dismiss()
-                } label: {
-                    Text(L10n.save)
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
+        WithPerceptionTracking {
+            @Perception.Bindable var settings = settings
+            List {
+                Section {
+                    Text(L10n.spotifyCanvasSetupDescription)
+                        .font(.body)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
+                }
+                Section {
+                    SettingsToggleRow(title: L10n.spotifyCanvasAutoHide, subtitle: L10n.spotifyCanvasAutoHideSubtitle,
+                                      isOn: $settings.spotifyCanvasAutoHide)
+                    SettingsToggleRow(title: L10n.prioritizeSpotifyCanvas, subtitle: L10n.prioritizeSpotifyCanvasSubtitle,
+                                      isOn: $settings.prioritizeSpotifyCanvas)
+                } footer: {
+                    Text(L10n.spotifyCanvasSetupSteps)
+                }
+                Section {
+                    SecureField(L10n.spdcToken, text: $tokenInput)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .textContentType(.password)
+                        .accessibilityIdentifier("spotifyCanvas.token")
+                } header: {
+                    Text(L10n.spdcToken)
+                }
+                Section {
+                    Button {
+                        settings.spotifySpdcToken = tokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                        dismiss()
+                    } label: {
+                        Text(L10n.save)
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                    }
                 }
             }
-        }
-        .listStyle(.insetGrouped)
-        .navigationTitle(L10n.spotifyCanvasSetup)
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            guard !loaded else { return }
-            loaded = true
-            tokenInput = settings.spotifySpdcToken
+            .listStyle(.insetGrouped)
+            .navigationTitle(L10n.spotifyCanvasSetup)
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                guard !loaded else { return }
+                loaded = true
+                tokenInput = settings.spotifySpdcToken
+            }
         }
     }
 }

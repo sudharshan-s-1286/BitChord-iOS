@@ -2,7 +2,7 @@ import BitChordCore
 import Canvas
 import Foundation
 import Lyrics
-import Observation
+import Perception
 import Playback
 import PlaybackPolicy
 import SwiftUI
@@ -42,7 +42,7 @@ enum NowPlayingSheet: Identifiable, Hashable {
 /// The open player's state, owned by ``NowPlayingScreen`` and shared by both its layouts, so
 /// rotating mid-song carries the open panel, the scrub and the sheets straight across.
 @MainActor
-@Observable
+@Perceptible
 final class NowPlayingModel {
     var panes: PlayerPaneState {
         didSet {
@@ -66,7 +66,7 @@ final class NowPlayingModel {
     var lyrics: LyricsSession { currentLyrics?.session ?? unattached }
     private var currentLyrics: CurrentTrackLyrics?
     /// Stands in until the app's is attached (previews, tests that host a part on its own).
-    @ObservationIgnored private let unattached = LyricsSession()
+    @PerceptionIgnored private let unattached = LyricsSession()
     var party = PlayerPartyBadge()
     var outputs: [AudioRouting.Device] = []
     /// Until when the menu glyph shows the undo arrow after a quality upgrade.
@@ -79,9 +79,9 @@ final class NowPlayingModel {
     /// never runs out under.
     var volumeDragging = false
 
-    @ObservationIgnored var persistPane: ((LastPlayerScreen) -> Void)?
-    @ObservationIgnored private var lastEntry: String?
-    @ObservationIgnored private var lastStream: ResolvedStream?
+    @PerceptionIgnored var persistPane: ((LastPlayerScreen) -> Void)?
+    @PerceptionIgnored private var lastEntry: String?
+    @PerceptionIgnored private var lastStream: ResolvedStream?
 
     init(restoring screen: LastPlayerScreen = .main, lyrics: CurrentTrackLyrics? = nil, palettes: ArtworkPaletteCache = .shared) {
         panes = PlayerPaneState(restoring: screen)

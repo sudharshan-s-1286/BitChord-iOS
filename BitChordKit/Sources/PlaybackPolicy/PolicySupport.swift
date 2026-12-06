@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 
 // Small pieces the rest of the module leans on. Nothing here is public: each is a detail of how the
 // Android `object`s (ConcurrentHashMaps behind StateFlows) are carried over to instances that are

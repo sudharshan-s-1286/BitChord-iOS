@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import Lyrics
 import SwiftUI
@@ -63,83 +64,85 @@ struct TranslationLanguageSheet: View {
     @FocusState private var searchFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Text(L10n.translationLanguage)
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                Text(L10n.translationLanguageDescription)
-                    .font(.footnote)
-            }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.top, 22)
-            .padding(.bottom, 19)
-
-            Divider()
-            HStack(spacing: 8) {
-                Image(systemName: AppSymbol.search)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                TextField(L10n.searchLanguages, text: $query)
-                    .font(.subheadline)
-                    .focused($searchFocused)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                    .accessibilityIdentifier("translationLanguage.search")
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 44)
-            Divider()
-
-            let shown = choices.filtered(by: query)
-            List {
-                if TranslationLanguageChoices.showsAppDefault(query: query) {
-                    choiceRow(
-                        label: L10n.translationLanguageAppDefault,
-                        detail: L10n.translationLanguageSubtitle,
-                        selected: settings.translationLanguage.trimmingCharacters(in: .whitespaces).isEmpty,
-                        id: "appDefault"
-                    ) { choose("") }
+        WithPerceptionTracking {
+            VStack(spacing: 0) {
+                VStack(spacing: 4) {
+                    Text(L10n.translationLanguage)
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(L10n.translationLanguageDescription)
+                        .font(.footnote)
                 }
-                ForEach(shown) { row in
-                    choiceRow(
-                        label: row.name,
-                        detail: row.detail,
-                        selected: TranslationLanguageChoices.isSelected(row.language.code, stored: settings.translationLanguage),
-                        id: row.language.code
-                    ) { choose(row.language.code) }
-                }
-                if shown.isEmpty {
-                    Text(L10n.noLanguagesMatch)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .padding(.top, 22)
+                .padding(.bottom, 19)
+
+                Divider()
+                HStack(spacing: 8) {
+                    Image(systemName: AppSymbol.search)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 18)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+                        .accessibilityHidden(true)
+                    TextField(L10n.searchLanguages, text: $query)
+                        .font(.subheadline)
+                        .focused($searchFocused)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .accessibilityIdentifier("translationLanguage.search")
                 }
-            }
-            .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, 44)
-            .scrollContentBackground(.hidden)
-            .scrollDismissesKeyboard(.immediately)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                Divider()
 
-            // Pinned under the list: on a list this long the way out has to stay put.
-            Divider()
-            AlertActionRow(label: L10n.done, emphasised: true) { dismiss() }
-                .accessibilityIdentifier("translationLanguage.done")
+                let shown = choices.filtered(by: query)
+                List {
+                    if TranslationLanguageChoices.showsAppDefault(query: query) {
+                        choiceRow(
+                            label: L10n.translationLanguageAppDefault,
+                            detail: L10n.translationLanguageSubtitle,
+                            selected: settings.translationLanguage.trimmingCharacters(in: .whitespaces).isEmpty,
+                            id: "appDefault"
+                        ) { choose("") }
+                    }
+                    ForEach(shown) { row in
+                        choiceRow(
+                            label: row.name,
+                            detail: row.detail,
+                            selected: TranslationLanguageChoices.isSelected(row.language.code, stored: settings.translationLanguage),
+                            id: row.language.code
+                        ) { choose(row.language.code) }
+                    }
+                    if shown.isEmpty {
+                        Text(L10n.noLanguagesMatch)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 18)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                    }
+                }
+                .listStyle(.plain)
+                .environment(\.defaultMinListRowHeight, 44)
+                .scrollContentBackground(.hidden)
+                .scrollDismissesKeyboard(.immediately)
+
+                // Pinned under the list: on a list this long the way out has to stay put.
+                Divider()
+                AlertActionRow(label: L10n.done, emphasised: true) { dismiss() }
+                    .accessibilityIdentifier("translationLanguage.done")
+            }
+            .presentationDetents([.large])
+            .presentationBackgroundCompat(.regularMaterial)
+            .onChange(of: LanguageBundle.locale.identifier) { _ in
+                choices = TranslationLanguageChoices(locale: LanguageBundle.locale)
+            }
+            // A container: without this the identifier lands on every child and hides theirs.
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("lyrics.translationLanguageSheet")
         }
-        .presentationDetents([.large])
-        .presentationBackground(.regularMaterial)
-        .onChange(of: LanguageBundle.locale.identifier) { _ in
-            choices = TranslationLanguageChoices(locale: LanguageBundle.locale)
-        }
-        // A container: without this the identifier lands on every child and hides theirs.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("lyrics.translationLanguageSheet")
     }
 
     private func choose(_ code: String) {

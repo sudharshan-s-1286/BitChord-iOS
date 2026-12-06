@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 import BitChordCore
 
 // Ports the queue half of download/Downloads.kt (enqueue, cancel, run, prepare, transfer, routeFor)
@@ -96,7 +96,7 @@ private struct RunningJob {
 ///   already walks the sources and falls back to YouTube.
 /// - **No notification.** Progress is state on this object for the app to draw (PORTING.md §4).
 @MainActor
-@Observable
+@Perceptible
 public final class DownloadManager {
     public struct Configuration: Sendable {
         /// Tracks fetched at once.
@@ -127,10 +127,10 @@ public final class DownloadManager {
     /// The connection as the Wi-Fi-only gate last saw it.
     public private(set) var networkStatus: NetworkStatus
     /// Supplies lyrics to embed; the Lyrics module is wired in by the app. Nil embeds none.
-    @ObservationIgnored public var lyricsProvider: DownloadLyricsProvider?
+    @PerceptionIgnored public var lyricsProvider: DownloadLyricsProvider?
     /// Told about a googlevideo refusal before the track is resolved again; see
     /// ``DownloadStreamRefusalHandler``.
-    @ObservationIgnored public var refusalHandler: DownloadStreamRefusalHandler?
+    @PerceptionIgnored public var refusalHandler: DownloadStreamRefusalHandler?
 
     /// Whether the queue is holding because Wi-Fi only is on and the connection is metered.
     public var isWaitingForWiFi: Bool {
@@ -140,28 +140,28 @@ public final class DownloadManager {
     /// Whether the Wi-Fi-only setting lets downloads use the current connection.
     public var downloadsAllowed: Bool { settings.downloadsAllowed(on: networkStatus) }
 
-    @ObservationIgnored private let settings: AppSettings
-    @ObservationIgnored private let resolver: any StreamResolving
-    @ObservationIgnored private let network: any NetworkStatusProviding
-    @ObservationIgnored private let transport: any DownloadTransport
-    @ObservationIgnored private var downloader: Downloader
+    @PerceptionIgnored private let settings: AppSettings
+    @PerceptionIgnored private let resolver: any StreamResolving
+    @PerceptionIgnored private let network: any NetworkStatusProviding
+    @PerceptionIgnored private let transport: any DownloadTransport
+    @PerceptionIgnored private var downloader: Downloader
     /// Answers a playlist kept on this device (a source's converted DASH manifest); see
     /// ``Downloader/localPlaylist``. The app wires the Sources module's manifest files here.
-    @ObservationIgnored public var localPlaylist: (@Sendable (URL) -> String?)? {
+    @PerceptionIgnored public var localPlaylist: (@Sendable (URL) -> String?)? {
         didSet { downloader.localPlaylist = localPlaylist }
     }
-    @ObservationIgnored private let tagger: MediaTagger
-    @ObservationIgnored private let configuration: Configuration
-    @ObservationIgnored private var pending: [DownloadJob] = []
-    @ObservationIgnored private var running: [String: RunningJob] = [:]
+    @PerceptionIgnored private let tagger: MediaTagger
+    @PerceptionIgnored private let configuration: Configuration
+    @PerceptionIgnored private var pending: [DownloadJob] = []
+    @PerceptionIgnored private var running: [String: RunningJob] = [:]
     /// Which job picked each file name, so a same-name job running beside it picks another before
     /// either has a progress record.
-    @ObservationIgnored private var chosenNames: [String: String] = [:]
-    @ObservationIgnored private var networkWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
-    @ObservationIgnored private var idleWaiters: [CheckedContinuation<Void, Never>] = []
-    @ObservationIgnored private var lastProgress: [String: Double] = [:]
-    @ObservationIgnored private var monitorTask: Task<Void, Never>?
-    @ObservationIgnored private var terminated = false
+    @PerceptionIgnored private var chosenNames: [String: String] = [:]
+    @PerceptionIgnored private var networkWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+    @PerceptionIgnored private var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    @PerceptionIgnored private var lastProgress: [String: Double] = [:]
+    @PerceptionIgnored private var monitorTask: Task<Void, Never>?
+    @PerceptionIgnored private var terminated = false
 
     private static let queueFile = "queue.json"
     /// The extensions a saved file can carry that say, on their own, that a lossless request has
@@ -647,7 +647,7 @@ public final class DownloadManager {
     }
 
     private func observeSettings() {
-        withObservationTracking {
+        withPerceptionTracking {
             _ = settings.wifiOnlyDownloads
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in

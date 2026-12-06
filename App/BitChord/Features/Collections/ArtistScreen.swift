@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import InnerTube
 import PlaybackQueue
@@ -32,29 +33,40 @@ struct ArtistScreen: View {
     }
 
     var body: some View {
-        let page = page
-        ArtworkPaletteReader(artwork: page.thumbnailUrl) { palette in
-            GeometryReader { proxy in
-                content(page: page, palette: palette, size: proxy.size)
+        WithPerceptionTracking {
+            let page = page
+            ArtworkPaletteReader(artwork: page.thumbnailUrl) { palette in
+                GeometryReader { proxy in
+                    content(page: page, palette: palette, size: proxy.size)
+                }
+                // Outside the scroll view, so the header's reading moves as the page scrolls.
+                .coordinateSpace(name: "artist")
+                .background(ArtworkWash(palette: palette))
+                // navigationDestination(item:) is iOS 17+; isPresented: is iOS 16 and pops the
+                // same way (the setter clears the shelf when the grid is dismissed).
+                .navigationDestination(
+                    isPresented: Binding(
+                        get: { activeShelf != nil },
+                        set: { if !$0 { activeShelf = nil } }
+                    )
+                ) {
+                    if let shelf = activeShelf {
+                        ArtistShelfGridPage(shelf: shelf, palette: palette, onOpen: open, onLongPress: longPress)
+                            .navigationTitle(shelf.title)
+                    }
+                }
             }
-            // Outside the scroll view, so the header's reading moves as the page scrolls.
-            .coordinateSpace(name: "artist")
-            .background(ArtworkWash(palette: palette))
-            .navigationDestination(item: $activeShelf) { shelf in
-                ArtistShelfGridPage(shelf: shelf, palette: palette, onOpen: open, onLongPress: longPress)
-                    .navigationTitle(shelf.title)
+            .navigationTitle(scrolled ? page.title : "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(scrolled ? .visible : .hidden, for: .navigationBar)
+            .task {
+                guard !opened else { return }
+                opened = true
+                await store.openPage(browseId, seed: seed, type: .artist)
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("screen.artist")
         }
-        .navigationTitle(scrolled ? page.title : "")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(scrolled ? .visible : .hidden, for: .navigationBar)
-        .task {
-            guard !opened else { return }
-            opened = true
-            await store.openPage(browseId, seed: seed, type: .artist)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("screen.artist")
     }
 
     @ViewBuilder
@@ -121,11 +133,22 @@ struct ArtistScreen: View {
         // Where the header sits against the page: past the foot of the artwork, its title is under
         // the bar and the bar takes it (MainActivity's `detailScrolled`). Read as geometry rather
         // than through a preference, which a scroll view does not re-send as it scrolls.
-        .background(GeometryReader { geo in Color.clear.onAppear { let v = geo.frame(in: .named("artist")).minY; guard artHeight > 0 else { return }; let now = -v > artHeight - 40; if now != headerCollapsed { headerCollapsed = now } }.onChange(of: geo.frame(in: .named("artist")).minY) { minY in guard artHeight > 0 else { return }; let now = -minY > artHeight - 40; if now != headerCollapsed { headerCollapsed = now } } })
-            guard artHeight > 0 else { return }
-            let now = -minY > artHeight - 40
-            if now != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = now } }
-        }
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear {
+                        let minY = geo.frame(in: .named("artist")).minY
+                        guard artHeight > 0 else { return }
+                        let now = -minY > artHeight - 40
+                        if now != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = now } }
+                    }
+                    .onChange(of: geo.frame(in: .named("artist")).minY) { minY in
+                        guard artHeight > 0 else { return }
+                        let now = -minY > artHeight - 40
+                        if now != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = now } }
+                    }
+            }
+        )
     }
 
     private func statsRow(page: DetailPage, palette: ArtworkPalette) -> some View {
@@ -186,10 +209,10 @@ struct ArtistScreen: View {
                         .frame(width: columnWidth)
                     }
                 }
-                .scrollTargetLayout()
+                .scrollTargetLayoutCompat()
                 .padding(.horizontal, CollectionsMetrics.gutter)
             }
-            .scrollTargetBehavior(.viewAligned)
+            .scrollTargetBehaviorViewAlignedCompat()
             .accessibilityIdentifier("artist.topSongs")
         }
     }
@@ -245,15 +268,17 @@ private struct StatChip: View {
     let palette: ArtworkPalette
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
-            Text(text).font(CollectionsType.label).lineLimit(1).minimumScaleFactor(0.75)
+        WithPerceptionTracking {
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+                Text(text).font(CollectionsType.label).lineLimit(1).minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(palette.onBackgroundVariantColor)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.ultraThinMaterial, in: Capsule())
+            .accessibilityElement(children: .combine)
         }
-        .foregroundStyle(palette.onBackgroundVariantColor)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(.ultraThinMaterial, in: Capsule())
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -266,26 +291,28 @@ struct ArtistShelfGridPage: View {
     let onLongPress: (ShelfItem) -> Void
 
     var body: some View {
-        GeometryReader { proxy in
-            let available = proxy.size.width - CollectionsMetrics.gutter * 2
-            let count = CollectionsMetrics.gridColumns(available: available)
-            let columns = Array(repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count)
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 20) {
-                    ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
-                        SectionCard(item: item, palette: palette, width: nil)
-                            .onTapGesture { onOpen(item) }
-                            .onLongPressGesture(minimumDuration: 0.4) { onLongPress(item) }
+        WithPerceptionTracking {
+            GeometryReader { proxy in
+                let available = proxy.size.width - CollectionsMetrics.gutter * 2
+                let count = CollectionsMetrics.gridColumns(available: available)
+                let columns = Array(repeating: GridItem(.flexible(), spacing: CollectionsMetrics.gridSpacing, alignment: .top), count: count)
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 20) {
+                        ForEach(Array(shelf.items.enumerated()), id: \.offset) { _, item in
+                            SectionCard(item: item, palette: palette, width: nil)
+                                .onTapGesture { onOpen(item) }
+                                .onLongPressGesture(minimumDuration: 0.4) { onLongPress(item) }
+                        }
                     }
+                    .padding(.horizontal, CollectionsMetrics.gutter)
+                    .padding(.vertical, 16)
                 }
-                .padding(.horizontal, CollectionsMetrics.gutter)
-                .padding(.vertical, 16)
+                .collectionsListBottomInset()
             }
-            .collectionsListBottomInset()
+            .background(palette.backgroundColor.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("screen.artistShelf")
         }
-        .background(palette.backgroundColor.ignoresSafeArea())
-        .navigationBarTitleDisplayMode(.inline)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("screen.artistShelf")
     }
 }

@@ -1,3 +1,4 @@
+import Perception
 import BitChordCore
 import SwiftUI
 
@@ -48,22 +49,24 @@ struct SongSortButton: View {
     @State private var open = false
 
     var body: some View {
-        Button {
-            Haptics.shared.play(.tap)
-            open = true
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
-        }
-        .accessibilityLabel(L10n.sortSongs)
-        .accessibilityIdentifier("detail.sort")
-        .popover(isPresented: $open, arrowEdge: .top) {
-            SongSortPanel(selected: settings.detailSongSort(for: browseId)) { option in
-                settings.setDetailSongSort(option, for: browseId)
-                open = false
-            } onFlipDate: {
-                settings.setDetailSongSort(settings.detailSongSort(for: browseId).flippedDateDirection, for: browseId)
+        WithPerceptionTracking {
+            Button {
+                Haptics.shared.play(.tap)
+                open = true
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
             }
-            .presentationCompactAdaptation(.popover)
+            .accessibilityLabel(L10n.sortSongs)
+            .accessibilityIdentifier("detail.sort")
+            .popover(isPresented: $open, arrowEdge: .top) {
+                SongSortPanel(selected: settings.detailSongSort(for: browseId)) { option in
+                    settings.setDetailSongSort(option, for: browseId)
+                    open = false
+                } onFlipDate: {
+                    settings.setDetailSongSort(settings.detailSongSort(for: browseId).flippedDateDirection, for: browseId)
+                }
+                .presentationCompactAdaptationPopoverCompat()
+            }
         }
     }
 }
@@ -76,38 +79,40 @@ struct SongSortPanel: View {
     let onFlipDate: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                Haptics.shared.play(.tick)
-                withAnimation(.easeInOut(duration: 0.2)) { onFlipDate() }
-            } label: {
-                row(L10n.sortDateAddedToggle) {
-                    if selected.isDateAdded {
-                        Image(systemName: "arrow.up")
-                            .foregroundStyle(Color.accentColor)
-                            .rotationEffect(.degrees(selected == .dateAddedAsc ? 180 : 0))
-                    }
-                }
-            }
-            .accessibilityValue(selected.isDateAdded ? selected.label : "")
-            ForEach(SongSort.allCases.filter { !$0.isDateAdded }, id: \.self) { option in
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
                 Button {
-                    Haptics.shared.play(.select)
-                    onSelect(option)
+                    Haptics.shared.play(.tick)
+                    withAnimation(.easeInOut(duration: 0.2)) { onFlipDate() }
                 } label: {
-                    row(option.label) {
-                        if option == selected {
-                            Image(systemName: AppSymbol.check).foregroundStyle(Color.accentColor)
+                    row(L10n.sortDateAddedToggle) {
+                        if selected.isDateAdded {
+                            Image(systemName: "arrow.up")
+                                .foregroundStyle(Color.accentColor)
+                                .rotationEffect(.degrees(selected == .dateAddedAsc ? 180 : 0))
                         }
                     }
                 }
-                .accessibilityAddTraits(option == selected ? .isSelected : [])
+                .accessibilityValue(selected.isDateAdded ? selected.label : "")
+                ForEach(SongSort.allCases.filter { !$0.isDateAdded }, id: \.self) { option in
+                    Button {
+                        Haptics.shared.play(.select)
+                        onSelect(option)
+                    } label: {
+                        row(option.label) {
+                            if option == selected {
+                                Image(systemName: AppSymbol.check).foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                    .accessibilityAddTraits(option == selected ? .isSelected : [])
+                }
             }
+            .buttonStyle(.plain)
+            .padding(.vertical, 8)
+            .frame(minWidth: 240)
+            .accessibilityIdentifier("detail.sortMenu")
         }
-        .buttonStyle(.plain)
-        .padding(.vertical, 8)
-        .frame(minWidth: 240)
-        .accessibilityIdentifier("detail.sortMenu")
     }
 
     private func row(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
@@ -128,17 +133,19 @@ struct LibrarySortButton: View {
     @Environment(AppSettings.self) private var settings
 
     var body: some View {
-        @Bindable var settings = settings
-        Menu {
-            Picker(L10n.sortLibrary, selection: $settings.librarySort) {
-                ForEach(LibrarySort.allCases, id: \.self) { option in
-                    Text(option.label).tag(option)
+        WithPerceptionTracking {
+            @Perception.Bindable var settings = settings
+            Menu {
+                Picker(L10n.sortLibrary, selection: $settings.librarySort) {
+                    ForEach(LibrarySort.allCases, id: \.self) { option in
+                        Text(option.label).tag(option)
+                    }
                 }
+            } label: {
+                Image(systemName: "arrow.up.arrow.down")
             }
-        } label: {
-            Image(systemName: "arrow.up.arrow.down")
+            .accessibilityLabel(L10n.sortLibrary)
+            .accessibilityIdentifier("library.sort")
         }
-        .accessibilityLabel(L10n.sortLibrary)
-        .accessibilityIdentifier("library.sort")
     }
 }

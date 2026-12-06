@@ -2,7 +2,7 @@ import AVFoundation
 import BitChordCore
 import Canvas
 import CoreImage
-import Observation
+import Perception
 import SwiftUI
 import Theming
 import UIKit
@@ -34,7 +34,7 @@ extension CanvasRepository: PlayerCanvasLookup {
 /// The looping clip some releases publish alongside their cover, for the playing track, or nil —
 /// a miss is the normal answer.
 @MainActor
-@Observable
+@Perceptible
 final class PlayerCanvasModel {
     /// How long a lookup waits for the track's album name before going without it: long enough to
     /// cover the album lookup on a normal connection, short enough not to be noticed.
@@ -49,8 +49,8 @@ final class PlayerCanvasModel {
     /// The identity a clip is kept across: title and artist, not the video id. A version switch
     /// swaps the video id for another cut of the same song, and a canvas is searched for by title
     /// and artist — resetting on the id threw a playing clip out mid-loop.
-    @ObservationIgnored private var identity: String?
-    @ObservationIgnored private let albumSettle: TimeInterval
+    @PerceptionIgnored private var identity: String?
+    @PerceptionIgnored private let albumSettle: TimeInterval
 
     init(albumSettle: TimeInterval = PlayerCanvasModel.albumSettle) {
         self.albumSettle = albumSettle
@@ -175,47 +175,49 @@ struct PlayerCanvasView: View {
     @State private var poster: UIImage?
 
     var body: some View {
-        PlayerCanvasClipView(
-            url: source,
-            fallback: canvas.fallbackUrl.flatMap(URL.init(string:)),
-            playing: isPlaying && app.isInForeground && !pausedForTransition,
-            gravity: contentMode == .fill ? .resizeAspectFill : .resizeAspect,
-            captureFrames: onFrame != nil,
-            onRendered: { value in
-                rendered = value
-                onRenderedChange(value)
-            },
-            onAspect: onAspectChange,
-            onFrame: { onFrame?($0) }
-        )
-        .opacity(rendered ? 1 : 0)
-        .animation(.easeOut(duration: 0.32), value: rendered)
-        .background {
-            if let poster {
-                Image(uiImage: poster)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
-                    .transition(.opacity)
+        WithPerceptionTracking {
+            PlayerCanvasClipView(
+                url: source,
+                fallback: canvas.fallbackUrl.flatMap(URL.init(string:)),
+                playing: isPlaying && app.isInForeground && !pausedForTransition,
+                gravity: contentMode == .fill ? .resizeAspectFill : .resizeAspect,
+                captureFrames: onFrame != nil,
+                onRendered: { value in
+                    rendered = value
+                    onRenderedChange(value)
+                },
+                onAspect: onAspectChange,
+                onFrame: { onFrame?($0) }
+            )
+            .opacity(rendered ? 1 : 0)
+            .animation(.easeOut(duration: 0.32), value: rendered)
+            .background {
+                if let poster {
+                    Image(uiImage: poster)
+                        .resizable()
+                        .aspectRatio(contentMode: contentMode)
+                        .transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.32), value: poster == nil)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task(id: canvas.url) {
+                // A new clip starts hidden: the last one's `rendered` would show an empty layer.
+                rendered = false
+                source = nil
+                poster = PlayerCanvasPosters.cached(for: canvas)
+                if poster == nil { await showPoster() }
+                guard !Task.isCancelled else { return }
+                let fetched = await PlayerCanvasClips.cache.fetchClip(for: canvas, session: BitChordHTTP.session)
+                // A cancelled fetch still answers (with the remote URL); the next clip's task owns `source`.
+                guard !Task.isCancelled else { return }
+                source = fetched
+                // A clip this fetch brought down.
+                if poster == nil { await showPoster() }
+            }
+            .onDisappear { onRenderedChange(false) }
         }
-        .animation(.easeOut(duration: 0.32), value: poster == nil)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .task(id: canvas.url) {
-            // A new clip starts hidden: the last one's `rendered` would show an empty layer.
-            rendered = false
-            source = nil
-            poster = PlayerCanvasPosters.cached(for: canvas)
-            if poster == nil { await showPoster() }
-            guard !Task.isCancelled else { return }
-            let fetched = await PlayerCanvasClips.cache.fetchClip(for: canvas, session: BitChordHTTP.session)
-            // A cancelled fetch still answers (with the remote URL); the next clip's task owns `source`.
-            guard !Task.isCancelled else { return }
-            source = fetched
-            // A clip this fetch brought down.
-            if poster == nil { await showPoster() }
-        }
-        .onDisappear { onRenderedChange(false) }
     }
 
     private func showPoster() async {

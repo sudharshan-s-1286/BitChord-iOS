@@ -1,3 +1,4 @@
+import Perception
 import SwiftUI
 import UIKit
 
@@ -27,11 +28,13 @@ struct SettingsIcon: View {
     @ScaledMetric(relativeTo: .body) private var box: CGFloat = SettingsMetrics.iconSize
 
     var body: some View {
-        Image(systemName: symbol)
-            .font(.system(size: glyph, weight: .regular))
-            .foregroundStyle(.primary)
-            .frame(width: box, height: box)
-            .accessibilityHidden(true)
+        WithPerceptionTracking {
+            Image(systemName: symbol)
+                .font(.system(size: glyph, weight: .regular))
+                .foregroundStyle(.primary)
+                .frame(width: box, height: box)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -40,14 +43,16 @@ struct SettingsBadge: View {
     let text: String
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(Color.accentColor)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        WithPerceptionTracking {
+            Text(text.uppercased())
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Color.accentColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+        }
     }
 }
 
@@ -63,41 +68,43 @@ struct SettingsRowText: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        // Android's one-line titles and five-line subtitles, relaxed at accessibility sizes,
-        // where a single line holds a word or two and truncation would hide what the row is.
-        let large = typeSize.isAccessibilitySize
-        VStack(alignment: .leading, spacing: 2) {
-            if large {
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let badge { SettingsBadge(text: badge) }
-            } else {
-                HStack(spacing: 8) {
+        WithPerceptionTracking {
+            // Android's one-line titles and five-line subtitles, relaxed at accessibility sizes,
+            // where a single line holds a word or two and truncation would hide what the row is.
+            let large = typeSize.isAccessibilitySize
+            VStack(alignment: .leading, spacing: 2) {
+                if large {
                     Text(title)
                         .font(.body)
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let badge { SettingsBadge(text: badge) }
+                } else {
+                    HStack(spacing: 8) {
+                        Text(title)
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        if let badge { SettingsBadge(text: badge) }
+                    }
+                }
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(large ? nil : 5)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let stackedValue {
+                    Text(stackedValue)
+                        .foregroundStyle(.secondary)
                 }
             }
-            if let subtitle {
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(subtitleColor)
-                    .lineLimit(large ? nil : 5)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let stackedValue {
-                Text(stackedValue)
-                    .foregroundStyle(.secondary)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // List separators start where the text does, not under the glyph (as on iOS and Android).
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // List separators start where the text does, not under the glyph (as on iOS and Android).
-        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
 }
 
@@ -115,37 +122,39 @@ struct SettingsRow<Trailing: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let stacked = typeSize.isAccessibilitySize
-        let content = HStack(spacing: 0) {
-            if let symbol {
-                SettingsIcon(symbol: symbol)
-                Spacer().frame(width: SettingsMetrics.iconGap)
-            }
-            SettingsRowText(title: title, subtitle: subtitle, badge: badge, stackedValue: stacked ? value : nil)
-            Spacer(minLength: 12)
-            if Trailing.self != EmptyView.self {
-                trailing()
-            } else if value != nil || action != nil {
-                if let value, !stacked {
-                    Text(value)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .padding(.trailing, 4)
+        WithPerceptionTracking {
+            let stacked = typeSize.isAccessibilitySize
+            let content = HStack(spacing: 0) {
+                if let symbol {
+                    SettingsIcon(symbol: symbol)
+                    Spacer().frame(width: SettingsMetrics.iconGap)
                 }
-                SettingsChevron()
+                SettingsRowText(title: title, subtitle: subtitle, badge: badge, stackedValue: stacked ? value : nil)
+                Spacer(minLength: 12)
+                if Trailing.self != EmptyView.self {
+                    trailing()
+                } else if value != nil || action != nil {
+                    if let value, !stacked {
+                        Text(value)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .padding(.trailing, 4)
+                    }
+                    SettingsChevron()
+                }
             }
-        }
-        .frame(minHeight: 28)
-        .contentShape(Rectangle())
-        .opacity(enabled ? 1 : 0.45)
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
+            .opacity(enabled ? 1 : 0.45)
 
-        if let action, enabled, Trailing.self == EmptyView.self {
-            Button(action: action) { content }
-                .buttonStyle(SettingsRowButtonStyle())
-                .accessibilityElement(children: .combine)
-        } else {
-            content
-                .accessibilityElement(children: .combine)
+            if let action, enabled, Trailing.self == EmptyView.self {
+                Button(action: action) { content }
+                    .buttonStyle(SettingsRowButtonStyle())
+                    .accessibilityElement(children: .combine)
+            } else {
+                content
+                    .accessibilityElement(children: .combine)
+            }
         }
     }
 }
@@ -175,20 +184,22 @@ struct SettingsToggleRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle(isOn: $isOn) {
-            HStack(spacing: 0) {
-                if let symbol {
-                    SettingsIcon(symbol: symbol)
-                    Spacer().frame(width: SettingsMetrics.iconGap)
+        WithPerceptionTracking {
+            Toggle(isOn: $isOn) {
+                HStack(spacing: 0) {
+                    if let symbol {
+                        SettingsIcon(symbol: symbol)
+                        Spacer().frame(width: SettingsMetrics.iconGap)
+                    }
+                    SettingsRowText(title: title, subtitle: subtitle, badge: badge)
                 }
-                SettingsRowText(title: title, subtitle: subtitle, badge: badge)
             }
+            .tint(Color.accentColor)
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.45)
+            .frame(minHeight: 28)
+            .sensoryFeedbackSelectionCompat(trigger: isOn)
         }
-        .tint(Color.accentColor)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.45)
-        .frame(minHeight: 28)
-        .sensoryFeedback(.selection, trigger: isOn)
     }
 }
 
@@ -201,14 +212,16 @@ struct SettingsSubToggleRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        Toggle(isOn: $isOn) {
-            SettingsRowText(title: title, subtitle: subtitle, badge: badge)
+        WithPerceptionTracking {
+            Toggle(isOn: $isOn) {
+                SettingsRowText(title: title, subtitle: subtitle, badge: badge)
+            }
+            .tint(Color.accentColor)
+            .padding(.leading, SettingsMetrics.textInset)
+            .sensoryFeedbackSelectionCompat(trigger: isOn)
+            // Pulled up against its parent: no top padding, 10 below (Android SettingsSubRow).
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
         }
-        .tint(Color.accentColor)
-        .padding(.leading, SettingsMetrics.textInset)
-        .sensoryFeedback(.selection, trigger: isOn)
-        // Pulled up against its parent: no top padding, 10 below (Android SettingsSubRow).
-        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 10, trailing: 16))
     }
 }
 
@@ -224,37 +237,41 @@ struct SettingsSliderRow: View {
     let step: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 0) {
-                SettingsIcon(symbol: symbol)
-                Spacer().frame(width: SettingsMetrics.iconGap)
-                SettingsRowText(title: title, subtitle: subtitle)
-                Spacer(minLength: 12)
-                Text(value)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 0) {
+                    SettingsIcon(symbol: symbol)
+                    Spacer().frame(width: SettingsMetrics.iconGap)
+                    SettingsRowText(title: title, subtitle: subtitle)
+                    Spacer(minLength: 12)
+                    Text(value)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Slider(value: Binding(get: { sliderValue }, set: { raw in
+                    let snapped = (raw / step).rounded() * step
+                    if snapped != sliderValue { sliderValue = min(max(snapped, range.lowerBound), range.upperBound) }
+                }), in: range) {
+                    Text(title)
+                }
+                .padding(.leading, SettingsMetrics.textInset)
+                .accessibilityValue(value)
+                .sensoryFeedbackSelectionCompat(trigger: sliderValue)
             }
-            Slider(value: Binding(get: { sliderValue }, set: { raw in
-                let snapped = (raw / step).rounded() * step
-                if snapped != sliderValue { sliderValue = min(max(snapped, range.lowerBound), range.upperBound) }
-            }), in: range) {
-                Text(title)
-            }
-            .padding(.leading, SettingsMetrics.textInset)
-            .accessibilityValue(value)
-            .sensoryFeedback(.selection, trigger: sliderValue)
+            .padding(.vertical, 4)
         }
-        .padding(.vertical, 4)
     }
 }
 
 /// The trailing chevron of a row that opens something. Mirrors itself right to left.
 struct SettingsChevron: View {
     var body: some View {
-        Image(systemName: "chevron.forward")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(.tertiary)
-            .accessibilityHidden(true)
+        WithPerceptionTracking {
+            Image(systemName: "chevron.forward")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -279,12 +296,14 @@ struct SettingsCenteredActionRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(label)
-                .frame(maxWidth: .infinity)
-                .foregroundStyle(Color.accentColor)
+        WithPerceptionTracking {
+            Button(action: action) {
+                Text(label)
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(Color.accentColor)
+            }
+            .disabled(!enabled)
         }
-        .disabled(!enabled)
     }
 }
 
@@ -312,69 +331,71 @@ struct SettingsChoiceSheet<Value: Hashable>: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.title3)
-                        .accessibilityHidden(true)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.title3.bold())
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+        WithPerceptionTracking {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 14) {
+                    if let symbol {
+                        Image(systemName: symbol)
+                            .font(.title3)
+                            .accessibilityHidden(true)
                     }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.title3.bold())
+                        if let subtitle {
+                            Text(subtitle)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 24)
-            .padding(.bottom, 14)
-            Divider()
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(options) { option in
-                        Button {
-                            Haptics.shared.play(.tick)
-                            onSelect(option.value)
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(option.label).foregroundStyle(.primary)
-                                    if let detail = option.detail {
-                                        Text(detail)
-                                            .font(.subheadline)
-                                            .foregroundStyle(.secondary)
-                                            .multilineTextAlignment(.leading)
+                .padding(.horizontal, 22)
+                .padding(.top, 24)
+                .padding(.bottom, 14)
+                Divider()
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(options) { option in
+                            Button {
+                                Haptics.shared.play(.tick)
+                                onSelect(option.value)
+                                dismiss()
+                            } label: {
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option.label).foregroundStyle(.primary)
+                                        if let detail = option.detail {
+                                            Text(detail)
+                                                .font(.subheadline)
+                                                .foregroundStyle(.secondary)
+                                                .multilineTextAlignment(.leading)
+                                        }
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    if option.value == selected {
+                                        Image(systemName: "checkmark")
+                                            .font(.body.weight(.semibold))
+                                            .foregroundStyle(Color.accentColor)
+                                            .accessibilityHidden(true)
                                     }
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                if option.value == selected {
-                                    Image(systemName: "checkmark")
-                                        .font(.body.weight(.semibold))
-                                        .foregroundStyle(Color.accentColor)
-                                        .accessibilityHidden(true)
-                                }
+                                .padding(.horizontal, 22)
+                                .padding(.vertical, 14)
+                                .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 14)
-                            .contentShape(Rectangle())
+                            .buttonStyle(SettingsSheetRowStyle())
+                            .disabled(!option.selectable)
+                            .accessibilityAddTraits(option.value == selected ? .isSelected : [])
                         }
-                        .buttonStyle(SettingsSheetRowStyle())
-                        .disabled(!option.selectable)
-                        .accessibilityAddTraits(option.value == selected ? .isSelected : [])
                     }
                 }
+                .scrollBounceBasedOnSize()
             }
-            .scrollBounceBasedOnSize()
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 }
 
@@ -399,31 +420,33 @@ struct SettingsGroup<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
-        Section {
-            // Android's row padding: 16 either side, 12 above and below a 28 pt line (52 pt rows).
-            content()
-                .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
-        } header: {
-            Group {
-                if let header {
-                    Text(header.uppercased(with: LanguageBundle.locale))
-                        .font(.caption2.weight(.semibold))
+        WithPerceptionTracking {
+            Section {
+                // Android's row padding: 16 either side, 12 above and below a 28 pt line (52 pt rows).
+                content()
+                    .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+            } header: {
+                Group {
+                    if let header {
+                        Text(header.uppercased(with: LanguageBundle.locale))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .textCase(nil)
+                            .accessibilityAddTraits(.isHeader)
+                    } else {
+                        Color.clear.frame(height: 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowInsets(EdgeInsets(top: header == nil ? topSpacing : 26, leading: 4, bottom: header == nil ? 0 : 8, trailing: 4))
+            } footer: {
+                if let footer {
+                    Text(footer)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .textCase(nil)
-                        .accessibilityAddTraits(.isHeader)
-                } else {
-                    Color.clear.frame(height: 0)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 0, trailing: 4))
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .listRowInsets(EdgeInsets(top: header == nil ? topSpacing : 26, leading: 4, bottom: header == nil ? 0 : 8, trailing: 4))
-        } footer: {
-            if let footer {
-                Text(footer)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .textCase(nil)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 0, trailing: 4))
             }
         }
     }

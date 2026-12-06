@@ -1,7 +1,7 @@
 import BitChordCore
 import Canvas
 import MediaPlayer
-import Observation
+import Perception
 import PlaybackQueue
 import SwiftUI
 import Theming
@@ -18,7 +18,7 @@ import Theming
 /// A cover that fails gets a few more goes, spaced out: the usual reason is no network at all,
 /// and past a few tries the placeholder tile is the honest thing to draw.
 @MainActor
-@Observable
+@Perceptible
 final class PlayerArtworkLoader {
     nonisolated static let retries = 3
     nonisolated static let retryDelay: TimeInterval = 1.5
@@ -32,8 +32,8 @@ final class PlayerArtworkLoader {
 
     typealias Fetch = @Sendable (URL) async -> UIImage?
 
-    @ObservationIgnored private let fetch: Fetch
-    @ObservationIgnored private let retryDelay: TimeInterval
+    @PerceptionIgnored private let fetch: Fetch
+    @PerceptionIgnored private let retryDelay: TimeInterval
 
     init(retryDelay: TimeInterval = PlayerArtworkLoader.retryDelay, fetch: @escaping Fetch = { await ArtworkImageCache.shared.image(for: $0) }) {
         self.retryDelay = retryDelay
@@ -154,34 +154,36 @@ struct PlayerSleeve: View {
     var onCanvasFrame: ((ArtworkPixels) -> Void)?
 
     var body: some View {
-        // Overlays of a flexible base, so a filled picture can't size the sleeve: `scaledToFill`
-        // reports the size that covers the box, so a 16:9 cover laid out in a ZStack made the
-        // sleeve wider than its square, and the frame around it then centred the overflow.
-        Color.black.opacity(0.18)
-            .overlay {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .transition(.opacity)
-                } else {
-                    Image(systemName: AppSymbol.musicNote)
-                        .font(.system(size: 40, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.35))
+        WithPerceptionTracking {
+            // Overlays of a flexible base, so a filled picture can't size the sleeve: `scaledToFill`
+            // reports the size that covers the box, so a 16:9 cover laid out in a ZStack made the
+            // sleeve wider than its square, and the frame around it then centred the overflow.
+            Color.black.opacity(0.18)
+                .overlay {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .transition(.opacity)
+                    } else {
+                        Image(systemName: AppSymbol.musicNote)
+                            .font(.system(size: 40, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.35))
+                    }
                 }
-            }
-            .overlay {
-                if let canvas {
-                    PlayerCanvasView(
-                        canvas: canvas,
-                        isPlaying: isPlaying,
-                        pausedForTransition: pausedForTransition,
-                        onRenderedChange: onCanvasRendered,
-                        onFrame: onCanvasFrame
-                    )
+                .overlay {
+                    if let canvas {
+                        PlayerCanvasView(
+                            canvas: canvas,
+                            isPlaying: isPlaying,
+                            pausedForTransition: pausedForTransition,
+                            onRenderedChange: onCanvasRendered,
+                            onFrame: onCanvasFrame
+                        )
+                    }
                 }
-            }
-            .animation(.easeOut(duration: 0.25), value: image == nil)
+                .animation(.easeOut(duration: 0.25), value: image == nil)
+        }
     }
 }
 
@@ -200,29 +202,31 @@ struct PlayerHeroBanner: View {
     var onCanvasFrame: ((ArtworkPixels) -> Void)?
 
     var body: some View {
-        // Overlays of a flexible clear base, so the filled picture can't size the banner.
-        Color.clear
-            .overlay {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        .transition(.opacity)
+        WithPerceptionTracking {
+            // Overlays of a flexible clear base, so the filled picture can't size the banner.
+            Color.clear
+                .overlay {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .transition(.opacity)
+                    }
                 }
-            }
-            .overlay {
-                if let canvas {
-                    PlayerCanvasView(
-                        canvas: canvas,
-                        isPlaying: isPlaying,
-                        pausedForTransition: pausedForTransition,
-                        onRenderedChange: onCanvasRendered,
-                        onFrame: onCanvasFrame
-                    )
-                    .dockClipFade()
+                .overlay {
+                    if let canvas {
+                        PlayerCanvasView(
+                            canvas: canvas,
+                            isPlaying: isPlaying,
+                            pausedForTransition: pausedForTransition,
+                            onRenderedChange: onCanvasRendered,
+                            onFrame: onCanvasFrame
+                        )
+                        .dockClipFade()
+                    }
                 }
-            }
-            .animation(.easeOut(duration: 0.3), value: image == nil)
+                .animation(.easeOut(duration: 0.3), value: image == nil)
+        }
     }
 }
 
@@ -237,32 +241,34 @@ struct PlayerNerdStatsOverlay: View {
     var lockArt: LockArtDiagnostic? = nil
 
     var body: some View {
-        VStack(spacing: 1) {
-            if let statsLine {
-                Text(statsLine)
-                    .foregroundStyle(.white.opacity(0.65))
-                    .accessibilityIdentifier("nowPlaying.nerdStats")
-            }
-            if let automixLine {
-                Text(automixLine).foregroundStyle(.white.opacity(0.5))
-            }
-            if let lockArt {
-                // Re-read every second: what the system lists and what it actually holds now.
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    Text(Self.lockArtLine(lockArt.decision))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .lineLimit(3)
+        WithPerceptionTracking {
+            VStack(spacing: 1) {
+                if let statsLine {
+                    Text(statsLine)
+                        .foregroundStyle(.white.opacity(0.65))
+                        .accessibilityIdentifier("nowPlaying.nerdStats")
+                }
+                if let automixLine {
+                    Text(automixLine).foregroundStyle(.white.opacity(0.5))
+                }
+                if let lockArt {
+                    // Re-read every second: what the system lists and what it actually holds now.
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text(Self.lockArtLine(lockArt.decision))
+                            .foregroundStyle(.white.opacity(0.5))
+                            .lineLimit(3)
+                    }
                 }
             }
+            .font(.caption2.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .multilineTextAlignment(.center)
+            .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .allowsHitTesting(false)
         }
-        .font(.caption2.weight(.semibold))
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .multilineTextAlignment(.center)
-        .shadow(color: .black.opacity(0.55), radius: 2, y: 1)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .allowsHitTesting(false)
     }
 
     /// Lock art: the keys the system lists for this app, our last decision, and whether the live
