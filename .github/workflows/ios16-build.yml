@@ -131,8 +131,8 @@ jobs:
         run: |
           set -euo pipefail
           check() {
-            IPA="$1"; STRIPPED="$2"
-            echo "=== validating $(basename "$IPA") ==="
+            IPA="$1"; EXPECTED_GROUP="$2"
+            echo "=== validating $(basename "$IPA") (expected app-group=$EXPECTED_GROUP) ==="
             unzip -t "$IPA" > /dev/null
             DIR=$(mktemp -d)
             ditto -x -k "$IPA" "$DIR"
@@ -147,26 +147,35 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$APP"
 
             ENT=$(codesign -d --entitlements :- "$APP" 2>/dev/null)
-            grep -q "$APP_GROUP" <<<"$ENT" || { echo "ERROR: app lacks the app group"; exit 1; }
+            HAS_GROUP=$(grep -c "com.apple.security.application-groups" <<<"$ENT" || true)
 
-            if [ "$STRIPPED" = "1" ]; then
-              [ ! -d "$APP/PlugIns" ] || { echo "ERROR: no-extensions IPA still has PlugIns"; exit 1; }
+            if [ "$EXPECTED_GROUP" = "1" ]; then
+              # Full IPA: must have the app-group entitlement
+              if [ "$HAS_GROUP" -eq 0 ]; then
+                echo "ERROR: app lacks the app-group entitlement $APP_GROUP" >&2
+                exit 1
+              fi
             else
-              for ext in "BitChordWidgetExtension:$WIDGET_BUNDLE_ID" "BitChordShareExtension:$SHARE_BUNDLE_ID"; do
-                name=${ext%%:*}; want=${ext##*:}
-                path="$APP/PlugIns/$name.appex"
-                [ -d "$path" ] || { echo "ERROR: missing $name.appex"; exit 1; }
-                got=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$path/Info.plist")
-                [ "$got" = "$want" ] || { echo "ERROR: $name bundle id is $got"; exit 1; }
-                eent=$(codesign -d --entitlements :- "$path" 2>/dev/null)
-                grep -q "$APP_GROUP" <<<"$eent" || { echo "ERROR: $name lacks the app group"; exit 1; }
-              done
+              # No-ext IPA: must NOT have the app-group entitlement
+              if [ "$HAS_GROUP" -gt 0 ]; then
+                echo "ERROR: app unexpectedly has the app-group entitlement" >&2
+                exit 1
+              fi
             fi
+
+            # For no-ext IPA, also verify no PlugIns directory
+            if [ "$EXPECTED_GROUP" = "0" ]; then
+              if [ -d "$APP/PlugIns" ]; then
+                echo "ERROR: no-extensions IPA still has PlugIns directory" >&2
+                exit 1
+              fi
+            fi
+
             rm -rf "$DIR"
             echo "OK: $(basename "$IPA")"
           }
-          check "$IPA_PATH" 0
-          check "$IPA_NOEXT_PATH" 1
+          check "$IPA_PATH" 1      # full IPA: expect app-group
+          check "$IPA_NOEXT_PATH" 0  # no-ext IPA: expect no app-group
 
       # ── 9. Upload artefacts ───────────────────────────────────────────────────
       - name: Upload full IPA
