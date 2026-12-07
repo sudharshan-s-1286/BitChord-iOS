@@ -148,9 +148,9 @@ enum NowPlayingInfoBuilder {
     /// dictionary strings — pure, so the key choice is testable without the system's runtime
     /// list (`MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys`, iOS 26+).
     enum AnimatedArtworkKey: Hashable, Sendable, CaseIterable {
-        /// 1:1 — `MPNowPlayingInfoProperty1x1AnimatedArtwork`. Tidal's 1280x1280 clips land here.
+        /// 1:1 - `MPNowPlayingInfoProperty1x1AnimatedArtwork`. Tidal's 1280x1280 clips land here.
         case square
-        /// 3:4 tall portrait — `MPNowPlayingInfoProperty3x4AnimatedArtwork`.
+        /// 3:4 tall portrait - `MPNowPlayingInfoProperty3x4AnimatedArtwork`.
         case tall
 
         /// How far an aspect may drift from the key's own and still be given to the system.
@@ -162,7 +162,10 @@ enum NowPlayingInfoBuilder {
         #if os(iOS)
         /// Which key shape a string out of the system's supported list names. The comparison is
         /// against the dictionary constants themselves, so iOS 26+.
+        /// These dictionary constants (MPNowPlayingInfoProperty1x1AnimatedArtwork etc.) are
+        /// iOS 17+ only, so guard the init body accordingly.
         @available(iOS 26.0, *)
+        @available(iOS 17.0, *)
         init?(systemKey string: String) {
             if string == MPNowPlayingInfoProperty1x1AnimatedArtwork { self = .square }
             else if string == MPNowPlayingInfoProperty3x4AnimatedArtwork { self = .tall }
@@ -212,6 +215,7 @@ enum NowPlayingInfoBuilder {
     /// supported animated-artwork keys (iOS 26+). Tests inject a set into
     /// ``animatedArtworkKey`` instead of going through this.
     @available(iOS 26.0, *)
+    @available(iOS 17.0, *)
     static func runtimeSupportedKeys() -> Set<AnimatedArtworkKey> {
         let list = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
         return Set(list.compactMap { AnimatedArtworkKey(systemKey: $0) })
@@ -220,6 +224,7 @@ enum NowPlayingInfoBuilder {
     /// The dictionary key a supported key shape is published under. Nil for one the system does
     /// not list — publishing it would be ignored, and a nil makes that explicit in tests.
     @available(iOS 26.0, *)
+    @available(iOS 17.0, *)
     static func systemKey(for key: AnimatedArtworkKey) -> String? {
         switch key {
         case .square: MPNowPlayingInfoProperty1x1AnimatedArtwork
@@ -232,6 +237,7 @@ enum NowPlayingInfoBuilder {
     /// system only re-reads the assets it does not already hold, and a re-offered URL costs
     /// nothing next to the tick it sits inside.
     @available(iOS 26.0, *)
+    @available(iOS 17.0, *)
     static func mediaItemAnimatedArtwork(
         _ animated: NowPlayingAnimatedArtwork, previewing still: MPMediaItemArtwork?
     ) -> MPMediaItemAnimatedArtwork {
