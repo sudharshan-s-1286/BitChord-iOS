@@ -76,7 +76,9 @@ public final class PlaybackQualityCeiling: Perceptible, @unchecked Sendable {
     /// `DirectSourceGate.isActive`): a party seeks every member to the host's position and expects
     /// the track to be there, and a start held for the sources would leave this phone behind.
     public var currentRequest: StreamRequest {
-        let (directSource, inParty) = lock.withLock { (directSource, inParty) }
+        // `self.` is required: the pattern binding below introduces `directSource`/`inParty` into
+        // this scope, and Swift 6.1 cannot infer the closure's tuple type when it can see both.
+        let (directSource, inParty) = lock.withLock { (self.directSource, self.inParty) }
         return .playback(effectiveQuality, directSource: inParty ? .off : directSource)
     }
 
