@@ -64,8 +64,9 @@ The LGPL-2.1 lets you replace these libraries with a modified version. The full 
 
 ### ONNX Runtime
 
-- Project: [onnxruntime-swift-package-manager](https://github.com/microsoft/onnxruntime-swift-package-manager) 1.24.2 by Microsoft, which downloads the prebuilt ONNX Runtime C library (`pod-archive-onnxruntime-c-1.24.2.zip`).
-- Licence: MIT (the package's `LICENSE` file and the `LICENSE` file inside the binary archive).
+- Project: [onnxruntime](https://github.com/microsoft/onnxruntime) 1.24.2 by Microsoft. The Objective-C bindings are vendored under `BitChordKit/Sources/OnnxRuntimeBindings/` from the mirror [fdddf/onnxruntime-spm](https://github.com/fdddf/onnxruntime-spm), and the prebuilt C library (`pod-archive-onnxruntime-c-1.24.2.zip`) is re-hosted from that mirror's 1.24.2 release.
+- Repackaging: the iOS slices' `MinimumOSVersion` is corrected from 17.0 to 16.0 (the static-library objects themselves declare `LC_BUILD_VERSION` minos 15.1, so this is metadata, not a binary change) and the bundles are re-signed ad-hoc. The archive is published as a release asset on this repository so SwiftPM verifies its SHA-256.
+- Licence: MIT (the vendored `LICENSE` file and the `LICENSE` file inside the binary archive).
 - Used in: `Automix`, to run the two models above.
 
 ## Code whose logic is ported or followed

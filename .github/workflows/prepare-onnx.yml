@@ -1,0 +1,128 @@
+name: Prepare ONNX Runtime 1.24.2 (iOS 16)
+
+# One-shot: repackage the official Microsoft ONNX Runtime 1.24.2 C pod archive
+# (re-hosted by fdddf/onnxruntime-spm) with the iOS MinimumOSVersion corrected
+# from 17.0 to 16.0, re-sign the iOS framework bundles ad-hoc, and publish the
+# result as a release asset on this fork so SwiftPM can consume it through a
+# checksummed binaryTarget.
+#
+# Why this is safe: the iOS slices' static-library objects carry
+# LC_BUILD_VERSION minos 15.1 (verified locally on both the arm64 device and the
+# arm64/x86_64 simulator slices). Only the framework Info.plist was raised to
+# 17.0 by the mirror's maintainer, whose app targets iOS 17. Setting it to 16.0
+# corrects metadata to match the code; the archive's Mach-O objects are not
+# modified.
+#
+# Run this once. It refuses to overwrite an existing release so the SHA-256
+# recorded in BitChordKit/Package.swift stays stable.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Repackage and publish
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: onnxruntime-1.24.2-ios16
+      ASSET: pod-archive-onnxruntime-c-1.24.2-ios16.zip
+      UPSTREAM_TAG: "1.24.2"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Download the official 1.24.2 archive
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/onnx"
+          gh release download "$UPSTREAM_TAG" --repo fdddf/onnxruntime-spm \
+            --pattern 'pod-archive-onnxruntime-c-1.24.2.zip' \
+            --dir "$RUNNER_TEMP/onnx" --clobber
+          cd "$RUNNER_TEMP/onnx"
+          unzip -q pod-archive-onnxruntime-c-1.24.2.zip -d payload
+          test -d payload/onnxruntime.xcframework
+          ls -la payload/onnxruntime.xcframework
+
+      - name: Patch iOS MinimumOSVersion to 16.0 and re-sign ad-hoc
+        run: |
+          set -euo pipefail
+          XCF="$RUNNER_TEMP/onnx/payload/onnxruntime.xcframework"
+          for slice in "$XCF"/ios-*; do
+            [ -d "$slice" ] || continue
+            fw="$slice/onnxruntime.framework"
+            plist="$fw/Info.plist"
+            [ -f "$plist" ] || continue
+            echo "=== $(basename "$slice") ==="
+            echo "MinimumOSVersion before: $(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$plist")"
+            /usr/libexec/PlistBuddy -c 'Set :MinimumOSVersion 16.0' "$plist"
+            codesign --remove-signature "$fw" 2>/dev/null || true
+            codesign --force --sign - "$fw"
+            echo "MinimumOSVersion after: $(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$plist")"
+          done
+
+      - name: Verify every iOS slice
+        run: |
+          set -euo pipefail
+          XCF="$RUNNER_TEMP/onnx/payload/onnxruntime.xcframework"
+          for slice in "$XCF"/ios-*; do
+            fw="$slice/onnxruntime.framework"
+            echo "=== $(basename "$slice") ==="
+            [ -d "$fw" ] || { echo "missing $fw"; exit 1; }
+            lipo -info "$fw/onnxruntime"
+            /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$fw/Info.plist"
+            min=$(/usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' "$fw/Info.plist")
+            [ "$min" = "16.0" ] || { echo "MinimumOSVersion is $min, expected 16.0"; exit 1; }
+            ls "$fw/Headers" >/dev/null
+            codesign --verify --deep --strict --verbose=2 "$fw"
+          done
+          # The macOS slice is intentionally untouched (minos 14.0).
+          echo "macOS slice (untouched):"
+          /usr/libexec/PlistBuddy -c 'Print MinimumOSVersion' \
+            "$XCF/macos-arm64_x86_64/onnxruntime.framework/Versions/A/Resources/Info.plist" || true
+
+      - name: Repackage and compute SHA-256
+        id: pack
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/onnx/payload"
+          ZIP="$RUNNER_TEMP/$ASSET"
+          rm -f "$ZIP"
+          zip -r -X -y -q "$ZIP" .
+          SUM=$(shasum -a 256 "$ZIP" | awk '{print $1}')
+          SIZE=$(stat -f%z "$ZIP")
+          echo "sha256=$SUM" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "SHA-256: $SUM ($SIZE bytes)"
+
+      - name: Publish the release asset (create once)
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; leaving it untouched so the checksum stays stable."
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+          else
+            gh release create "$TAG" "$RUNNER_TEMP/$ASSET" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "ONNX Runtime 1.24.2 (iOS 16.0)" \
+              --notes "Official Microsoft ONNX Runtime 1.24.2 C pod archive, repackaged from fdddf/onnxruntime-spm: the iOS framework MinimumOSVersion is corrected from 17.0 to 16.0 and the bundles are re-signed ad-hoc. The static-library objects declare iOS 15.1, so this supports the iOS 16 deployment target. MIT licensed; see LICENSE in the archive."
+          fi
+
+      - name: Summary
+        run: |
+          set -euo pipefail
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${ASSET}"
+          {
+            echo "## ONNX Runtime 1.24.2 (iOS 16.0)"
+            echo ""
+            echo "| Field | Value |"
+            echo "|-------|-------|"
+            echo "| Asset | $URL |"
+            echo "| SHA-256 | \`${{ steps.pack.outputs.sha256 }}\` |"
+            echo "| Size | ${{ steps.pack.outputs.size }} bytes |"
+          } >> "$GITHUB_STEP_SUMMARY"

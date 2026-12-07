@@ -1,14 +1,17 @@
 #!/bin/bash
-# Check a sideload IPA the way a sideloader will read it: the signature verifies, and the app and
-# each embedded extension carry the app-group entitlement (the sideloader remaps it; without it the
-# widget and share extension can't see the app's data). Prints the signature and entitlements for
-# the log. Fails when an expected bundle is missing its entitlement.
-#   scripts/verify-ipa.sh build/BitChord-<version>-<build>.ipa
+# Verify a sideload IPA the way a sideloader will read it: the signature verifies, and the app and
+# each embedded extension carry (or not) the app-group entitlement as expected.
+# Prints the signature and entitlements for the log. Fails when an expected bundle is missing its
+# entitlement or when an unexpected entitlement is present.
+#   scripts/verify-ipa.sh <ipa>
+#   scripts/verify-ipa.sh <ipa> EXPECT_APP_GROUP  (full IPA: expect app-group entitlement)
+#   scripts/verify-ipa.sh <ipa> 0                 (no-ext IPA: expect no app-group entitlement)
 set -euo pipefail
+
 IPA=${1:?usage: verify-ipa.sh <ipa>}
 [ -f "$IPA" ] || { echo "no IPA at $IPA" >&2; exit 1; }
-APP_GROUP=${APP_GROUP:-group.app.personal.bitchord.ios}
 
+EXPECT_APP_GROUP=${2:-1}   # default: expect app-group (full IPA)
 DIR=$(mktemp -d)
 trap 'rm -rf "$DIR"' EXIT
 ditto -x -k "$IPA" "$DIR"
@@ -30,8 +33,30 @@ for b in "${BUNDLES[@]}"; do
   codesign -dv "$b" 2>&1 | grep -E '^(Identifier|Signature|Format)=' || true
   ENT=$(codesign -d --entitlements :- "$b" 2>/dev/null || true)
   echo "$ENT"
-  grep -q "$APP_GROUP" <<<"$ENT" || {
-    echo "ERROR: $(basename "$b") is missing the app-group entitlement $APP_GROUP" >&2
-    exit 1
-  }
+
+  HAS_GROUP=$(grep -c "com.apple.security.application-groups" <<<"$ENT" || true)
+
+  if [ "$EXPECT_APP_GROUP" = "1" ]; then
+    # Full IPA: must have the app-group entitlement
+    if [ "$HAS_GROUP" -eq 0 ]; then
+      echo "ERROR: $(basename "$b") is missing the app-group entitlement" >&2
+      exit 1
+    fi
+  else
+    # No-ext IPA: must NOT have the app-group entitlement
+    if [ "$HAS_GROUP" -gt 0 ]; then
+      echo "ERROR: $(basename "$b") unexpectedly has the app-group entitlement" >&2
+      exit 1
+    fi
+  fi
 done
+
+# For the no-ext IPA, also verify no PlugIns directory exists
+if [ "$EXPECT_APP_GROUP" = "0" ] || [ "$EXPECT_APP_GROUP" = "noext" ]; then
+  if [ -d "$APP/PlugIns" ]; then
+    echo "ERROR: no-extensions IPA still has PlugIns directory" >&2
+    exit 1
+  fi
+fi
+
+echo "OK: $(basename "$IPA") (expected app-group=$EXPECT_APP_GROUP)"
