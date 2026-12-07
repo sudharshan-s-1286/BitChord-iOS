@@ -1,5 +1,4 @@
 {
-  "originHash" : "fe1a9f6a1a2e198412b536d90cb9b97dff4aa896d430cac46f9e4e0ce798295f",
   "pins" : [
     {
       "identity" : "amsmb2",
@@ -11,12 +10,12 @@
       }
     },
     {
-      "identity" : "onnxruntime-swift-package-manager",
+      "identity" : "swift-perception",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/microsoft/onnxruntime-swift-package-manager",
+      "location" : "https://github.com/pointfreeco/swift-perception",
       "state" : {
-        "revision" : "b7fb7f7dea8a2469e6335d95a61b8f36d0dc83b2",
-        "version" : "1.24.2"
+        "revision" : "d924c62a70fca5f43872f286dbd7cef0957f1c01",
+        "version" : "1.6.0"
       }
     }
   ],

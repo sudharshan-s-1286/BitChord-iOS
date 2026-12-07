@@ -21,6 +21,7 @@ env:
   SHARE_BUNDLE_ID: app.personal.bitchord.ios.share
   APP_GROUP: group.app.personal.bitchord.ios
   SOURCE_PACKAGES: .spm-cache
+  ONNX_ASSET_URL: https://github.com/sudharshan-s-1286/BitChord-iOS/releases/download/onnxruntime-1.24.2-ios16/pod-archive-onnxruntime-c-1.24.2-ios16.zip
 
 jobs:
   build-ipa:
@@ -85,15 +86,18 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
 
       # ── 5. Resolve Swift packages ─────────────────────────────────────────────
-      # Diagnostic: verify anonymous access to public repos before attempting resolution.
-      - name: Verify GitHub anonymous access
+      # Diagnostic: verify anonymous access to the hosts resolution needs before attempting it.
+      # The ONNX Runtime binary is a release asset on this fork (Microsoft's package repository
+      # is gone), so the check is an unauthenticated HEAD against that asset.
+      - name: Verify anonymous access to package sources
         run: |
           set -euo pipefail
-          echo "Testing anonymous access to ONNX Runtime repo..."
-          if git ls-remote https://github.com/microsoft/onnxruntime-swift-package-manager.git HEAD >/dev/null 2>&1; then
-            echo "OK: Anonymous access to ONNX Runtime repo succeeded"
+          echo "Testing anonymous access to the ONNX Runtime release asset..."
+          if curl -fsSIL --retry 3 -o /dev/null -w '%{http_code}\n' "$ONNX_ASSET_URL" | grep -q '^200$'; then
+            echo "OK: ONNX Runtime asset is reachable anonymously"
           else
-            echo "WARN: Anonymous access to ONNX Runtime repo failed; retry resolution anyway"
+            echo "ERROR: ONNX Runtime asset is not reachable anonymously: $ONNX_ASSET_URL" >&2
+            exit 1
           fi
           git config --local url.https://github.com/.insteadOf "ssh://git@github.com/"
           git config --local url.https://github.com/.insteadOf "git://github.com/"
@@ -225,3 +229,132 @@ jobs:
             echo "Use the full IPA when the signing account supports App Groups; use the"
             echo "no-extensions IPA for a free personal team. See \`docs/IOS16_BUILD_AND_INSTALL.md\`."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ── Real ONNX Runtime proof ───────────────────────────────────────────────────
+  # Compiling the app only shows the ONNX Runtime static library links. This job
+  # loads both shipped models through ONNX Runtime and runs inference on an iOS
+  # simulator (the same arm64 iOS slice family the device app links), and asks the
+  # C library for its version so a missing runtime cannot pass unnoticed.
+  onnx-inference:
+    name: ONNX model load + inference (iOS simulator)
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          set -euo pipefail
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          elif [ -d /Applications/Xcode.app ]; then
+            sudo xcode-select -s /Applications/Xcode.app
+          else
+            pick=$(ls -d /Applications/Xcode*.app | sort | tail -1)
+            sudo xcode-select -s "$pick"
+          fi
+          xcodebuild -version
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: .spm-cache
+          key: spm-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved') }}-${{ hashFiles('BitChordKit/Package.swift') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Verify the shipped models are present
+        run: |
+          set -euo pipefail
+          ls -l BitChordKit/Sources/Automix/Models
+          for model in beat_this_int8.onnx vocals_umxhq_int8.onnx; do
+            f="BitChordKit/Sources/Automix/Models/$model"
+            [ -s "$f" ] || { echo "ERROR: missing $f" >&2; exit 1; }
+          done
+
+      - name: Resolve Swift packages
+        run: |
+          set -euo pipefail
+          curl -fsSIL --retry 3 -o /dev/null "$ONNX_ASSET_URL"
+          for attempt in 1 2 3; do
+            if xcodebuild -resolvePackageDependencies \
+              -workspace "$WORKSPACE" -scheme "$SCHEME" \
+              -clonedSourcePackagesDirPath "$SOURCE_PACKAGES"; then
+              exit 0
+            fi
+            echo "resolve attempt $attempt failed; retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
+
+      - name: Pick an available iPhone simulator
+        id: sim
+        run: |
+          set -euo pipefail
+          NAME=$(xcrun simctl list devices available \
+            | awk -F'[()]' '/^ *iPhone/ { gsub(/^ +| +$/, "", $1); print $1; exit }')
+          if [ -z "$NAME" ]; then
+            echo "ERROR: no available iPhone simulator" >&2
+            xcrun simctl list devices available >&2 || true
+            exit 1
+          fi
+          echo "Using simulator: $NAME"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Run the ONNX inference tests
+        run: |
+          set -uo pipefail
+          LOG="$RUNNER_TEMP/onnx-inference.log"
+          RESULT="$RUNNER_TEMP/onnx-inference.xcresult"
+          rm -rf "$RESULT"
+          set +e
+          xcodebuild test \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -testPlan ONNXInference \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            -derivedDataPath .derived-inference \
+            -clonedSourcePackagesDirPath "$SOURCE_PACKAGES" \
+            -resultBundlePath "$RESULT" \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee "$LOG"
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          echo "xcodebuild exit status: $STATUS"
+
+          # Prove the tests ran and passed, rather than trusting an empty run.
+          for test in \
+            testTheLinkedRuntimeIsOnnxRuntime124 \
+            testTheShippedModelTracksADrumKit \
+            testTheShippedModelHearsWhenTheVoiceIsThere; do
+            if ! grep -q "Test Case '-\[AutomixTests\..* ${test}\]' passed" "$LOG"; then
+              echo "ERROR: $test did not pass" >&2
+              STATUS=1
+            fi
+          done
+          if [ "$STATUS" -ne 0 ]; then
+            xcrun xcresulttool get test-results summary --path "$RESULT" --format json || true
+            exit "$STATUS"
+          fi
+          xcrun xcresulttool get test-results summary --path "$RESULT" --format json \
+            | tee "$RUNNER_TEMP/onnx-summary.json"
+
+      - name: Summarise
+        if: always()
+        run: |
+          {
+            echo "## ONNX Runtime inference"
+            echo ""
+            echo "Both shipped models were loaded and run on an iOS simulator through ONNX Runtime,"
+            echo "and \`ORTVersion()\` was queried from the linked C library."
+            echo ""
+            echo "| Field | Value |"
+            echo "|-------|-------|"
+            echo "| Simulator | \`${{ steps.sim.outputs.name }}\` |"
+            echo "| ONNX Runtime | 1.24.2 (iOS slices repackaged at MinimumOSVersion 16.0) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+

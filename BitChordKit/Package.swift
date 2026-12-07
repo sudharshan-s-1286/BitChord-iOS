@@ -28,9 +28,13 @@ import PackageDescription
 let core: Target.Dependency = "BitChordCore"
 
 // ONNX Runtime runs Automix's two models (Beat This! beats, open-unmix vocals).
-// A static xcframework with iOS, iOS Simulator and macOS slices, so the package
-// tests still run on the Mac host.
-let onnxRuntime: Target.Dependency = .product(name: "onnxruntime", package: "onnxruntime-swift-package-manager")
+// The MIT-licensed Objective-C bindings are vendored under Sources/OnnxRuntimeBindings
+// (from fdddf/onnxruntime-spm 1.24.2, which mirrors Microsoft's deleted repository)
+// and link a static xcframework re-hosted as a checksummed release asset on this
+// fork. It carries iOS device, iOS Simulator and macOS slices. The iOS slices are
+// repackaged at MinimumOSVersion 16.0; their static-library objects themselves
+// declare iOS 15.1, so that is a metadata correction, not a binary change.
+let onnxRuntime: Target.Dependency = "OnnxRuntimeBindings"
 
 let perception: Target.Dependency = .product(name: "Perception", package: "swift-perception")
 
@@ -86,7 +90,6 @@ let package = Package(
     // every other module stays dependency-free.
     dependencies: [
         .package(url: "https://github.com/amosavian/AMSMB2.git", from: "4.0.0"),
-        .package(url: "https://github.com/microsoft/onnxruntime-swift-package-manager", exact: "1.24.2"),
         .package(url: "https://github.com/pointfreeco/swift-perception", from: "1.3.5"),
     ],
     targets: modules.map { module in
@@ -101,6 +104,29 @@ let package = Package(
         // Shared test helpers (URLProtocol stubs, in-memory stores, fixture loading).
         // Only test targets depend on it; it never ships in the app.
         .target(name: "BitChordTestSupport", dependencies: [core]),
+        // Microsoft's official ONNX Runtime 1.24.2 static binary, re-hosted as a
+        // checksummed release asset (see .github/workflows/prepare-onnx.yml). The
+        // iOS slices are MinimumOSVersion 16.0; the macOS slice is 14.0.
+        .binaryTarget(
+            name: "onnxruntime",
+            url: "https://github.com/sudharshan-s-1286/BitChord-iOS/releases/download/onnxruntime-1.24.2-ios16/pod-archive-onnxruntime-c-1.24.2-ios16.zip",
+            checksum: "84b8f19f8f8f6854827498bca440a6c393ce1086190a9276ec65ede7ea1e2238"
+        ),
+        // The MIT-licensed Objective-C bindings from
+        // microsoft/onnxruntime-swift-package-manager 1.24.2, vendored so the package
+        // no longer depends on that deleted repository. Training-only sources are
+        // excluded exactly as upstream did.
+        .target(
+            name: "OnnxRuntimeBindings",
+            dependencies: ["onnxruntime"],
+            path: "Sources/OnnxRuntimeBindings",
+            exclude: ["ReadMe.md", "format_objc.sh", "LICENSE", "test", "docs",
+                      "ort_checkpoint.mm", "ort_checkpoint_internal.h",
+                      "ort_training_session_internal.h", "ort_training_session.mm",
+                      "include/ort_checkpoint.h", "include/ort_training_session.h",
+                      "include/onnxruntime_training.h"],
+            cxxSettings: [.define("SPM_BUILD")]
+        ),
     ] + modules.map { module in
         let extra = extraTestDependencies[module.name] ?? []
         return .testTarget(

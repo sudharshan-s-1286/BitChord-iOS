@@ -89,6 +89,17 @@ final class AutomixModelSession: @unchecked Sendable {
         #endif
     }
 
+    /// The version string of the linked ONNX Runtime, or nil when this build has no runtime.
+    /// Asking the C library itself proves the binary was linked and initialized, which
+    /// `isRuntimeAvailable` alone (a compile-time `canImport`) cannot.
+    static var runtimeVersion: String? {
+        #if canImport(OnnxRuntimeBindings)
+        return ORTVersion()
+        #else
+        return nil
+        #endif
+    }
+
     let modelURL: URL?
     private let threads: @Sendable () -> Int
     private let lock = NSLock()

@@ -85,6 +85,14 @@ final class BeatTrackerTests: XCTestCase {
 
     // MARK: - The model
 
+    /// The runtime itself, not just the compile-time `canImport`: `ORTVersion()` is a call into
+    /// the linked static library, so this fails if ONNX Runtime did not make it into the binary.
+    func testTheLinkedRuntimeIsOnnxRuntime124() throws {
+        XCTAssertTrue(AutomixModelSession.isRuntimeAvailable)
+        let version = try XCTUnwrap(AutomixModelSession.runtimeVersion, "ONNX Runtime is not linked")
+        XCTAssertTrue(version.hasPrefix("1.24"), "unexpected ONNX Runtime version \(version)")
+    }
+
     func testWindowCostsExactlyOneInference() {
         XCTAssertEqual(BeatTracker.windowSeconds, 29.76, accuracy: 1e-9)
     }
