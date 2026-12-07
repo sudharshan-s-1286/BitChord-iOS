@@ -18,6 +18,13 @@ name: Prepare ONNX Runtime 1.24.2 (iOS 16)
 
 on:
   workflow_dispatch:
+  # workflow_dispatch only finds workflows present on the default branch, and
+  # this fork keeps `main` untouched. A path-scoped push trigger lets the
+  # ios16.7-compat branch run this one-shot job without editing main.
+  push:
+    branches: [ios16.7-compat]
+    paths:
+      - '.github/workflows/prepare-onnx.yml'
 
 permissions:
   contents: write
