@@ -153,9 +153,11 @@ enum AudioTap {
             unprepare: tapUnprepare,
             process: tapProcess
         )
-        var tap: MTAudioProcessingTap?
-        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap)
-        guard status == noErr, let tap else {
+        // Xcode 16's MediaToolbox imports the out-parameter as an `Unmanaged` reference; the tap
+        // is created +1 and ARC owns it once taken out of the box.
+        var tapOut: Unmanaged<MTAudioProcessingTap>?
+        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tapOut)
+        guard status == noErr, let tap = tapOut?.takeRetainedValue() else {
             retained.release()
             return nil
         }
