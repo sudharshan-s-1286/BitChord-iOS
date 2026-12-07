@@ -28,6 +28,11 @@ jobs:
     name: Build unsigned Release IPA (iOS 16 / arm64)
     runs-on: macos-15
     timeout-minutes: 90
+    env:
+      # Xcode instruments macro-plugin executables with LLVM profiling and they try to write
+      # `default.profraw` into the (read-only) working directory, printing "LLVM Profile Error".
+      # Point the profile runtime at a writable path; this is unrelated to compilation.
+      LLVM_PROFILE_FILE: ${{ runner.temp }}/llvm-%p.profraw
 
     steps:
       # ── 1. Checkout ──────────────────────────────────────────────────────────
@@ -166,21 +171,33 @@ jobs:
             HAS_GROUP=$(grep -c "com.apple.security.application-groups" <<<"$ENT" || true)
 
             if [ "$EXPECTED_GROUP" = "1" ]; then
-              # Full IPA: must have the app-group entitlement
+              # Full IPA: must have the app-group entitlement, with the expected value.
               if [ "$HAS_GROUP" -eq 0 ]; then
                 echo "ERROR: app lacks the app-group entitlement $APP_GROUP" >&2
                 exit 1
               fi
+              grep -q "$APP_GROUP" <<<"$ENT" \
+                || { echo "ERROR: app app-group is not $APP_GROUP" >&2; exit 1; }
+
+              # ... and both extensions must be embedded, identified and entitled.
+              for pair in \
+                "BitChordWidgetExtension.appex:$WIDGET_BUNDLE_ID" \
+                "BitChordShareExtension.appex:$SHARE_BUNDLE_ID"; do
+                appex="${pair%%:*}"; want="${pair##*:}"
+                path="$APP/PlugIns/$appex"
+                [ -d "$path" ] || { echo "ERROR: missing PlugIns/$appex" >&2; exit 1; }
+                got=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$path/Info.plist")
+                [ "$got" = "$want" ] || { echo "ERROR: $appex bundle id is $got, expected $want" >&2; exit 1; }
+                ext_ent=$(codesign -d --entitlements :- "$path" 2>/dev/null || true)
+                grep -q "com.apple.security.application-groups" <<<"$ext_ent" \
+                  || { echo "ERROR: $appex lacks the app-group entitlement" >&2; exit 1; }
+              done
             else
-              # No-ext IPA: must NOT have the app-group entitlement
+              # No-ext IPA: must NOT have the app-group entitlement or any PlugIns.
               if [ "$HAS_GROUP" -gt 0 ]; then
                 echo "ERROR: app unexpectedly has the app-group entitlement" >&2
                 exit 1
               fi
-            fi
-
-            # For no-ext IPA, also verify no PlugIns directory
-            if [ "$EXPECTED_GROUP" = "0" ]; then
               if [ -d "$APP/PlugIns" ]; then
                 echo "ERROR: no-extensions IPA still has PlugIns directory" >&2
                 exit 1
@@ -192,6 +209,10 @@ jobs:
           }
           check "$IPA_PATH" 1      # full IPA: expect app-group
           check "$IPA_NOEXT_PATH" 0  # no-ext IPA: expect no app-group
+
+          # Exercise the standalone verifier too, so its EXPECT_APP_GROUP modes stay honest.
+          bash scripts/verify-ipa.sh "$IPA_PATH" 1
+          bash scripts/verify-ipa.sh "$IPA_NOEXT_PATH" 0
 
       # ── 9. Upload artefacts ───────────────────────────────────────────────────
       - name: Upload full IPA
@@ -239,6 +260,9 @@ jobs:
     name: ONNX model load + inference (iOS simulator)
     runs-on: macos-15
     timeout-minutes: 60
+    env:
+      # See the build-ipa job: keep macro-plugin profiling output out of the read-only CWD.
+      LLVM_PROFILE_FILE: ${{ runner.temp }}/llvm-%p.profraw
 
     steps:
       - name: Checkout
@@ -320,6 +344,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SOURCE_PACKAGES" \
             -resultBundlePath "$RESULT" \
             -skipPackagePluginValidation -skipMacroValidation \
+            -enableCodeCoverage NO \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             2>&1 | tee "$LOG"
           STATUS=${PIPESTATUS[0]}
@@ -342,6 +367,24 @@ jobs:
           fi
           xcrun xcresulttool get test-results summary --path "$RESULT" --format json \
             | tee "$RUNNER_TEMP/onnx-summary.json"
+
+          # The grep above proves the three named tests ran and passed; this also refuses an
+          # empty plan, a skip, or any other failure in the same target.
+          python3 - "$RUNNER_TEMP/onnx-summary.json" <<'PY'
+          import json, sys
+          summary = json.load(open(sys.argv[1]))
+          total = summary.get("totalTestCount", 0)
+          passed = summary.get("passedTests", 0)
+          failed = summary.get("failedTests", 0)
+          skipped = summary.get("skippedTests", 0)
+          print(f"ONNX test plan: total={total} passed={passed} failed={failed} skipped={skipped}")
+          if total == 0:
+              sys.exit("ERROR: the ONNX test plan executed zero tests")
+          if failed:
+              sys.exit(f"ERROR: {failed} ONNX test(s) failed")
+          if skipped:
+              sys.exit(f"ERROR: {skipped} ONNX test(s) were skipped")
+          PY
 
       - name: Summarise
         if: always()

@@ -146,7 +146,10 @@ actor AudioCacheStore {
     }
 
     nonisolated let directory: URL
-    private let executorQueue: DispatchSerialQueue
+    /// Runs this actor's jobs on one utility queue. `DispatchSerialQueue` only conforms to
+    /// `SerialExecutor` from iOS 17, so the cache brings its own conformance (below) to keep the
+    /// blocking file I/O off the cooperative pool on iOS 16 too.
+    private let executorQueue: DispatchQueueSerialExecutor
     private let configuration: Configuration
     private var entries: [AudioCacheKey: Entry] = [:]
     private var evictor: AudioCacheEvictor
@@ -168,7 +171,9 @@ actor AudioCacheStore {
     init(configuration: Configuration) throws {
         self.configuration = configuration
         self.directory = configuration.directory
-        self.executorQueue = DispatchSerialQueue(label: "com.music.bitchord.AudioCache", qos: .utility)
+        self.executorQueue = DispatchQueueSerialExecutor(
+            DispatchQueue(label: "com.music.bitchord.AudioCache", qos: .utility)
+        )
         self.limitBytes = configuration.limitBytes
         self.evictor = AudioCacheEvictor(
             maxBytes: configuration.limitBytes,
@@ -1076,4 +1081,29 @@ actor AudioCacheStore {
     }
 
     static let category = "AudioCache"
+}
+
+/// A `SerialExecutor` over a plain `DispatchQueue`, for iOS 16.
+///
+/// `DispatchSerialQueue` (Dispatch's own conforming type) is iOS 17+, but the two requirements
+/// below — `enqueue(_:)` and `asUnownedSerialExecutor()` — are the stdlib 5.1 surface and are
+/// available on iOS 16. Jobs run one at a time on the queue, which is what the cache wants:
+/// synchronous file I/O stays off the cooperative pool.
+private final class DispatchQueueSerialExecutor: SerialExecutor, @unchecked Sendable {
+    private let queue: DispatchQueue
+
+    init(_ queue: DispatchQueue) {
+        self.queue = queue
+    }
+
+    func enqueue(_ job: UnownedJob) {
+        let executor = asUnownedSerialExecutor()
+        queue.async {
+            job.runSynchronously(on: executor)
+        }
+    }
+
+    func asUnownedSerialExecutor() -> UnownedSerialExecutor {
+        UnownedSerialExecutor(ordinary: self)
+    }
 }
