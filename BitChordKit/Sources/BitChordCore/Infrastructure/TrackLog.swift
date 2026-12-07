@@ -80,9 +80,14 @@ public final class TrackLog: @unchecked Sendable {
     // MARK: Writing
 
     /// Runs `operation` with every line it logs (including from child tasks) filed against `id`.
-    nonisolated(nonsending) public static func about<T>(
+    ///
+    /// `nonisolated(nonsending)` would be the precise spelling here, but it is a Swift 6.2
+    /// attribute and the iOS 16 build uses Swift 6.1 (Xcode 16.4, which `swift-perception`
+    /// 1.6.0 requires). A plain nonisolated async function still runs `operation` in the same
+    /// task, so the task-local track id is visible; it costs one executor hop.
+    nonisolated public static func about<T>(
         _ id: String?,
-        operation: nonisolated(nonsending) () async throws -> T
+        operation: () async throws -> T
     ) async rethrows -> T {
         try await $currentTrack.withValue(id, operation: operation)
     }
