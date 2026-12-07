@@ -28,11 +28,6 @@ jobs:
     name: Build unsigned Release IPA (iOS 16 / arm64)
     runs-on: macos-15
     timeout-minutes: 90
-    env:
-      # Xcode instruments macro-plugin executables with LLVM profiling and they try to write
-      # `default.profraw` into the (read-only) working directory, printing "LLVM Profile Error".
-      # Point the profile runtime at a writable path; this is unrelated to compilation.
-      LLVM_PROFILE_FILE: ${{ runner.temp }}/llvm-%p.profraw
 
     steps:
       # ── 1. Checkout ──────────────────────────────────────────────────────────
@@ -124,6 +119,8 @@ jobs:
       - name: Build and package full IPA
         run: |
           set -euo pipefail
+          # Keep macro-plugin LLVM profiling output out of the read-only working directory.
+          export LLVM_PROFILE_FILE="$RUNNER_TEMP/llvm-%p.profraw"
           JOBS=$(sysctl -n hw.ncpu) \
           SOURCE_PACKAGES="$SOURCE_PACKAGES" \
           IPA_OUTPUT_FILE="$RUNNER_TEMP/full-ipa.txt" \
@@ -137,6 +134,7 @@ jobs:
       - name: Build and package no-extensions IPA
         run: |
           set -euo pipefail
+          export LLVM_PROFILE_FILE="$RUNNER_TEMP/llvm-%p.profraw"
           STRIP_EXTENSIONS=1 \
           STRIP_APP_GROUP=1 \
           IPA_SUFFIX=noext \
@@ -260,9 +258,6 @@ jobs:
     name: ONNX model load + inference (iOS simulator)
     runs-on: macos-15
     timeout-minutes: 60
-    env:
-      # See the build-ipa job: keep macro-plugin profiling output out of the read-only CWD.
-      LLVM_PROFILE_FILE: ${{ runner.temp }}/llvm-%p.profraw
 
     steps:
       - name: Checkout
@@ -331,6 +326,8 @@ jobs:
       - name: Run the ONNX inference tests
         run: |
           set -uo pipefail
+          # Keep macro-plugin LLVM profiling output out of the read-only working directory.
+          export LLVM_PROFILE_FILE="$RUNNER_TEMP/llvm-%p.profraw"
           LOG="$RUNNER_TEMP/onnx-inference.log"
           RESULT="$RUNNER_TEMP/onnx-inference.xcresult"
           rm -rf "$RESULT"
