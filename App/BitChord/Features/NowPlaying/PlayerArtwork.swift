@@ -275,6 +275,7 @@ struct PlayerNerdStatsOverlay: View {
     /// Now Playing info holds an animated cover right now.
     static func lockArtLine(_ decision: String) -> String {
         guard #available(iOS 26.0, *) else { return "Lock art: iOS below 26 · \(decision)" }
+        #if compiler(>=6.2)
         let names = [MPNowPlayingInfoProperty1x1AnimatedArtwork: "1x1", MPNowPlayingInfoProperty3x4AnimatedArtwork: "3x4"]
         let listed = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.map { names[$0] ?? $0 }
         let info = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
@@ -282,5 +283,8 @@ struct PlayerNerdStatsOverlay: View {
         let keys = listed.isEmpty ? "none" : listed.joined(separator: ",")
         let inInfo = held.isEmpty ? "no" : held.joined(separator: ",")
         return "Lock art: system keys \(keys) · \(decision) · in Now Playing: \(inInfo)"
+        #else
+        return "Lock art: iOS below 26 - " + decision
+        #endif
     }
 }

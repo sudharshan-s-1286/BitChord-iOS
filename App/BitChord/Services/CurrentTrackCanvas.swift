@@ -264,9 +264,13 @@ final class CurrentTrackCanvas {
 
     static func systemTallSkip() -> String? {
         guard #available(iOS 26.0, *) else { return "not offered" }
+        #if compiler(>=6.2)
         return tallSkip(
             isPhone: UIDevice.current.userInterfaceIdiom == .phone,
             offers3x4: MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys.contains(MPNowPlayingInfoProperty3x4AnimatedArtwork))
+        #else
+        return "not offered"
+        #endif
     }
 
     private static func allowed(for app: AppModel?) -> Bool {

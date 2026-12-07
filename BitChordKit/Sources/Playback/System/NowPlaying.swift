@@ -115,19 +115,21 @@ enum NowPlayingInfoBuilder {
         if let artwork = snapshot.artwork {
             info[MPMediaItemPropertyArtwork] = artwork
         }
+        // The animated-artwork API arrives with the iOS 26 SDK (Xcode 26 / Swift 6.2). Against an
+        // older SDK these symbols do not exist at all, so this is a compiler gate, not
+        // `#available`: Xcode 16.4 compiles it out and publishes the still cover only.
+        #if os(iOS) && compiler(>=6.2)
         if !snapshot.animatedArtworks.isEmpty, #available(iOS 26.0, *) {
-            // iOS only: the engine's macOS slice builds this file too, and animated artwork is
-            // an iOS lock-screen surface there is no equivalent of. Available keys are read from
-            // the system at runtime; tests inject the set instead (see `animatedArtworkKey`).
-            #if os(iOS)
+            // Available keys are read from the system at runtime; tests inject the set instead
+            // (see `animatedArtworkKey`).
             let supported = runtimeSupportedKeys()
             for animated in snapshot.animatedArtworks {
                 guard let key = animatedArtworkKey(for: animated.pixels, isAllowed: true, supportedKeys: supported),
                       let dictionaryKey = systemKey(for: key), info[dictionaryKey] == nil else { continue }
                 info[dictionaryKey] = mediaItemAnimatedArtwork(animated, previewing: snapshot.artwork)
             }
-            #endif
         }
+        #endif
         return info
     }
 
@@ -159,13 +161,10 @@ enum NowPlayingInfoBuilder {
         /// stays out (no cropping in this pass).
         static let aspectTolerance: CGFloat = 0.1
 
-        #if os(iOS)
+        #if os(iOS) && compiler(>=6.2)
         /// Which key shape a string out of the system's supported list names. The comparison is
-        /// against the dictionary constants themselves, so iOS 26+.
-        /// These dictionary constants (MPNowPlayingInfoProperty1x1AnimatedArtwork etc.) are
-        /// iOS 17+ only, so guard the init body accordingly.
+        /// against the dictionary constants themselves, which arrive with the iOS 26 SDK.
         @available(iOS 26.0, *)
-        @available(iOS 17.0, *)
         init?(systemKey string: String) {
             if string == MPNowPlayingInfoProperty1x1AnimatedArtwork { self = .square }
             else if string == MPNowPlayingInfoProperty3x4AnimatedArtwork { self = .tall }
@@ -209,13 +208,13 @@ enum NowPlayingInfoBuilder {
 
     // The rest of the animated-artwork work is iOS-only: on macOS the module builds for a
     // deployment this API (macOS 26) is not offered in, and macOS has no lock screen to carry it.
-    #if os(iOS)
+    // The SDK gate covers Xcode before 26: the MediaPlayer symbols are absent from its headers.
+    #if os(iOS) && compiler(>=6.2)
 
     /// The keys the running system supports here, from `MPNowPlayingInfoCenter`'s list of
     /// supported animated-artwork keys (iOS 26+). Tests inject a set into
     /// ``animatedArtworkKey`` instead of going through this.
     @available(iOS 26.0, *)
-    @available(iOS 17.0, *)
     static func runtimeSupportedKeys() -> Set<AnimatedArtworkKey> {
         let list = MPNowPlayingInfoCenter.supportedAnimatedArtworkKeys
         return Set(list.compactMap { AnimatedArtworkKey(systemKey: $0) })
@@ -224,7 +223,6 @@ enum NowPlayingInfoBuilder {
     /// The dictionary key a supported key shape is published under. Nil for one the system does
     /// not list — publishing it would be ignored, and a nil makes that explicit in tests.
     @available(iOS 26.0, *)
-    @available(iOS 17.0, *)
     static func systemKey(for key: AnimatedArtworkKey) -> String? {
         switch key {
         case .square: MPNowPlayingInfoProperty1x1AnimatedArtwork
@@ -237,7 +235,6 @@ enum NowPlayingInfoBuilder {
     /// system only re-reads the assets it does not already hold, and a re-offered URL costs
     /// nothing next to the tick it sits inside.
     @available(iOS 26.0, *)
-    @available(iOS 17.0, *)
     static func mediaItemAnimatedArtwork(
         _ animated: NowPlayingAnimatedArtwork, previewing still: MPMediaItemArtwork?
     ) -> MPMediaItemAnimatedArtwork {

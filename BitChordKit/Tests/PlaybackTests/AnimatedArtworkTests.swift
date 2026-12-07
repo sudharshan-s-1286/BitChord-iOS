@@ -98,8 +98,9 @@ final class AnimatedArtworkPreviewTests: XCTestCase {
 
 /// The dictionary the builder publishes on an iOS 26+: an offered clip lands under the key its
 /// shape selects, the still cover stays right where it was, and a 9:16 clip stays out. Gated at
-/// compile time so older runtimes skip the class whole.
-#if os(iOS)
+/// compile time so older runtimes skip the class whole. The SDK gate keeps Xcode before 26
+/// (Swift 6.1) from seeing MediaPlayer symbols it does not ship.
+#if os(iOS) && compiler(>=6.2)
 @available(iOS 26.0, *)
 @MainActor
 final class AnimatedArtworkDictionaryTests: XCTestCase {
