@@ -27,7 +27,6 @@ struct SettingsScreen: View {
     @State private var metered: Bool?
     @State private var picking: QualityTarget?
     @State private var pickingDownloadQuality = false
-    @State private var pickingAutomixPerformance = false
     @State private var pickingDirectSourceStream = false
     @State private var pickingLanguage = false
     @State private var openingSpotifyCanvas = false
@@ -102,7 +101,6 @@ struct SettingsScreen: View {
             }
             .sheet(item: $picking) { target in qualitySheet(target) }
             .sheet(isPresented: $pickingDownloadQuality) { downloadQualitySheet }
-            .sheet(isPresented: $pickingAutomixPerformance) { automixPerformanceSheet }
             .sheet(isPresented: $pickingDirectSourceStream) { directSourceStreamSheet }
             .sheet(isPresented: $pickingLanguage) {
                 AppLanguagePicker(selected: AppLanguage.current()) { language in
@@ -139,8 +137,7 @@ struct SettingsScreen: View {
     // MARK: - State
 
     private var visibility: SettingsVisibility {
-        SettingsVisibility(automix: settings.smartFadeEnabled,
-                           animatedCanvas: settings.animatedCanvas,
+        SettingsVisibility(animatedCanvas: settings.animatedCanvas,
                            syncedLyrics: settings.syncedLyrics,
                            alternateIcons: UIApplication.shared.supportsAlternateIcons,
                            diagnosticLog: settings.keepDiagnosticLog)
@@ -224,14 +221,6 @@ struct SettingsScreen: View {
                                                    set: { settings.crossfadeSeconds = Int($0.rounded()) }),
                               range: Double(AppSettings.crossfadeRange.lowerBound)...Double(AppSettings.crossfadeRange.upperBound),
                               step: 1)
-        case .automix:
-            SettingsToggleRow(symbol: "sparkles", title: L10n.automix,
-                              subtitle: settings.smartFadeEnabled ? L10n.automixEnabledSubtitle : L10n.automixDisabledSubtitle,
-                              isOn: $settings.smartFadeEnabled)
-        case .automixPerformance:
-            SettingsRow(symbol: "slider.horizontal.3", title: L10n.automixPerformance,
-                        subtitle: L10n.automixPerformanceSubtitle,
-                        value: settings.automixPerformanceMode.settingsLabel) { pickingAutomixPerformance = true }
         case .skipSilence:
             // Android explains that silence skipping does nothing on its float output branch; on
             // iOS the detector runs in the app's own tap, so the plain subtitle is always true.
@@ -460,18 +449,6 @@ struct SettingsScreen: View {
             selected: settings.directSourceStream
         ) { settings.directSourceStream = $0 }
     }
-
-    private var automixPerformanceSheet: some View {
-        SettingsChoiceSheet(
-            symbol: "slider.horizontal.3",
-            title: L10n.automixPerformance,
-            subtitle: L10n.automixPerformanceWarning,
-            options: AutomixPerformanceMode.allCases.map {
-                SettingsChoice(value: $0, label: $0.settingsLabel, detail: $0.settingsDetail)
-            },
-            selected: settings.automixPerformanceMode
-        ) { settings.automixPerformanceMode = $0 }
-    }
 }
 
 /// Which ceiling the open quality sheet is editing.
@@ -530,24 +507,6 @@ extension DirectSourceStream {
         case .off: return L10n.directSourceStreamOffSubtitle
         case .queueOnly: return L10n.directSourceStreamQueueOnlySubtitle
         case .always: return L10n.directSourceStreamAlwaysSubtitle
-        }
-    }
-}
-
-extension AutomixPerformanceMode {
-    var settingsLabel: String {
-        switch self {
-        case .efficient: return L10n.automixModeEfficient
-        case .balanced: return L10n.automixModeBalanced
-        case .performance: return L10n.automixModePerformance
-        }
-    }
-
-    var settingsDetail: String {
-        switch self {
-        case .efficient: return L10n.automixModeEfficientSubtitle
-        case .balanced: return L10n.automixModeBalancedSubtitle
-        case .performance: return L10n.automixModePerformanceSubtitle
         }
     }
 }

@@ -152,7 +152,7 @@ final class QualityUpgradeController {
     /// `UPGRADE_MIN_REMAINING_MS`).
     nonisolated static let minRemaining: TimeInterval = 20
     /// How long a swap can hold the standby deck: the engine's crossover deadline (8 s) and a margin.
-    /// A crossfade or Automix due meanwhile is held back by the engine, so it has to start after.
+    /// A crossfade due meanwhile is held back by the engine, so it has to start after.
     static let swapHold: TimeInterval = 10
     /// How long a resolved row's second look waits for the decoder's length before it searches with
     /// the catalogue's: an ordinary start reports within it, a slow one doesn't hold the search.
@@ -701,12 +701,12 @@ final class QualityUpgradeController {
     }
 
     /// Whether enough of a track `length` seconds long is left to swap in: ``minRemaining``, and with a
-    /// crossfade or Automix on, enough for the swap to be done before the transition starts. The
+    /// crossfade on, enough for the swap to be done before the transition starts. The
     /// engine holds transitions while its crossover has the standby deck (up to ``swapHold``), and
     /// one due meanwhile came late or as a hard cut. Unknown length is a yes.
     private func roomToSwap(length: TimeInterval?) -> Bool {
         guard let player, let length, length > 0 else { return true }
-        let transition = settings.smartFadeEnabled ? TimeInterval(AppSettings.crossfadeRange.upperBound) : TimeInterval(settings.crossfadeSeconds)
+        let transition = TimeInterval(settings.crossfadeSeconds)
         let room = max(minRemaining, transition > 0 ? transition + Self.swapHold : 0)
         return length - player.engine.position >= room
     }

@@ -30,10 +30,12 @@ migrated; 116 files received the import/macro rewrite.
 ### iOS 17 API removal
 
 Audited and fixed, with fallbacks listed in `IOS16_BUILD_AND_INSTALL.md` §2:
-`onGeometryChange`, two-parameter `onChange`, `onChange(of:initial:)`, `ContentUnavailableView`,
-`.spring(duration:)`, `symbolEffect` variants, `contentTransition(.symbolEffect)`,
-`contentMargins`, `scrollBounceBehavior(.basedOnSize)`, `safeAreaPadding`, `Button(intent:)`,
-`AppShortcutsProvider`. `MeshGradient` was already guarded.
+`onGeometryChange`, two-parameter `onChange`, `onChange(of:initial:)`, `animation(_:body:)`,
+`ContentUnavailableView`, `.spring(duration:)`, `symbolEffect` variants,
+`contentTransition(.symbolEffect)`, `contentMargins`, `scrollBounceBehavior(.basedOnSize)`,
+`safeAreaPadding`, `listSectionSpacing`, `coordinateSpace(.named(_:))`, `UnitCurve`,
+`withAnimation(_:completionCriteria:_:completion:)`, `AVURLAssetOverrideMIMETypeKey`,
+`Button(intent:)`, `AppShortcutsProvider`. `MeshGradient` was already guarded.
 
 ### Identifiers and entitlements
 
@@ -78,40 +80,43 @@ alternate identities are preserved; nothing was replaced with a placeholder.
 
 ---
 
-## 2. ONNX Runtime removed (Automix)
+## 2. Smart-mixing removal
 
-The ONNX Runtime path was not viable on the iPhone 8 target: the upstream Swift package was
-deleted, the re-hosted binary added tens of megabytes and a second toolchain pin, and the two
-models made analysis slow and memory-hungry. It has been removed from the app entirely:
+The complete smart-mixing feature has been removed; it is not disabled, hidden, or left as an
+unused implementation. The analyzer, transition planner, tempo/beat/vocal analysis, transition
+automation, rendering hooks, models, tests, fixtures, settings, UI, localization, caches,
+callbacks, build targets, test plans, CI jobs, and documentation are gone. No replacement planner
+exists.
 
-- no `onnxruntime` binary target, no `OnnxRuntimeBindings` target, no package pin
-- no model files, model sessions, inference calls, mel/STFT model front ends or model tests
-- no ONNX workflow, download step, release asset requirement or test plan
-- Automix analysis is now the C++ DSP pass only (`AutomixAnalyzer`): tempo, beat grid from
-  autocorrelation, downbeats, key, vocal likelihood, energy curves, structure and mix anchors
+**Ordinary crossfade is preserved.** The user's existing 0–12 s crossfade setting drives the
+original two-deck equal-power `CrossfadeController`; no incoming cue, tempo stretch, analysis
+markers, filter rides, or transition-planner fields are required. Sleep-after-track, sleep-fade,
+pause/resume, skip, seek, repeat-one, Listen Together suspension, version-switching suspension,
+playback speed, skip silence, DSP processing, equalizer, loudness normalization, spatial audio,
+queue, history, autoplay, downloads, lyrics, artwork, SMB/network library, and Listen Together are
+unaffected.
 
-There is no "AI result" without a model runtime: ``TrackAnalysis`` is filled from measured DSP
-features, and a track that yields no tempo is recorded as unanalysed rather than given a fake
-estimate. Playback and the transition planner fall back to a plain crossfade when evidence is
-missing.
+**Version switching is preserved.** Song/music-video version switching still lines up the two
+cuts. The retained neutral `VersionAlignment` module contains `VersionAudioAligner`,
+`VersionAudioDecoder`, `VersionRendition`, `VersionRenditionProvider`, `VersionAlignmentTrack`,
+and `VersionRemoteAudioFetcher`; the app adapter is `AudioCacheRenditions`. Version-alignment
+tests live in `VersionAlignmentTests`, separately from the rest of the package.
 
 ---
 
 ## 3. Performance work
 
-Targeted changes, all code-level. No iPhone 8 benchmark is claimed: the canvas is an iPhone 8, but
-the only execution environment available here is the CI simulator and the macOS host.
+Targeted changes, all code-level. No iPhone 8 benchmark is claimed: the canvas is an iPhone 8,
+but the only execution environment available here is the CI simulator and the macOS host.
 
 | Area | What changed |
 |---|---|
-| Memory | The model runtime, both ONNX models (13.5 MB on disk), the model sessions and the mel/STFT spectrogram buffers are gone. Analysis no longer builds a second stereo copy for the vocal front end. |
-| Audio analysis | The DSP pass runs on `TrackAnalyzer`'s own serial `DispatchQueue` at the budget's QoS (`utility` for Efficient, `userInitiated` otherwise), never on Swift's cooperative pool and never on the main actor. Head/region analysis now decodes mono at the analyzer's rate instead of decoding stereo and downmixing in Swift. |
+| Memory | No extra analysis runtime, models, or spectrogram buffers are shipped; no second stereo copy is built for removed vocal analysis. |
 | Startup | Launch defers downloads' background-session reattach, account restore and stream-resolver prewarm to tasks after the first frame; artwork warming follows queue changes rather than a poll. |
-| Artwork | A cover is decoded once per URL **and drawn size** with ImageIO downsampling, shared between concurrent requests, kept in an `NSCache` bounded to 20% of RAM (≤150 MB) plus a 100 MB disk cache, and warmed for the next queue entries. |
+| Artwork | A cover is decoded once per URL **and drawn size** with ImageIO downsampling, shared between concurrent requests, kept in an `NSCache` bounded to 20% of RAM (150 MB cap) plus a 100 MB disk cache, and warmed for the next queue entries. |
 | SwiftUI | Every body that reads a `@Perceptible` model is wrapped in `WithPerceptionTracking`; settings/queue observers are coalesced by `ChangeTracker` rather than re-registered per body pass. |
 
-The 13.5 MB model figure is the two deleted files in git; the ONNX Runtime static library was
-tens of megabytes larger. The rest are implementation facts, not measured speed-ups.
+The entries above are implementation facts, not measured speed-ups.
 
 ---
 
@@ -120,7 +125,6 @@ tens of megabytes larger. The rest are implementation facts, not measured speed-
 | Workflow | Job | Purpose |
 |---|---|---|
 | `ios16-build.yml` | `build-ipa` | Unsigned arm64 Release build, both IPAs, validation, artifact upload |
-| `ios16-build.yml` | `automix-analysis` | Runs the Automix DSP/fallback tests on an iOS simulator |
 
 `ios16-build.yml` runs on `macos-15` with Xcode 16.4 (required by `swift-perception` 1.6.0's
 `swift-syntax < 602` constraint).
@@ -134,7 +138,6 @@ The section is updated only with what the logs actually show.
 
 - Package resolution: pending
 - arm64 Release compilation: pending
-- Automix DSP/fallback tests (simulator): pending
 - Full IPA (`BitChord-1.0.2-9.ipa`): pending
 - No-ext IPA (`BitChord-noext-1.0.2-9.ipa`): pending
 

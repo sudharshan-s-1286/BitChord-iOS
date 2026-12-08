@@ -1,14 +1,13 @@
 import AudioCache
-import Automix
 import BitChordCore
 import CryptoKit
 import Foundation
+import VersionAlignment
 
-// Ports the Automix half of playback/AudioCache.kt (`renditionsOf`, `cacheKeyOf`,
-// `requestAnalysisHead`, `discardBadRendition`): the analyzer and the version aligner read the
-// playback cache's copies of a recording straight off disk.
+// Ports the cache half of playback/AudioCache.kt (`renditionsOf`, `cacheKeyOf`):
+// the version aligner reads the playback cache's copies of a recording straight off disk.
 
-/// The playback cache as Automix's ``AutomixRenditionProvider``.
+/// The playback cache as the version aligner's ``VersionRenditionProvider``.
 ///
 /// AudioCache keeps each rendition as a sparse `<hash>.audio` file that only its resource loader
 /// serves, and AVAssetReader picks a parser from the file extension, so each rendition on disk is
@@ -17,7 +16,7 @@ import Foundation
 /// is the same inode), and it lives outside the cache directory so clearing the cache never has to
 /// know about it.
 ///
-/// The protocol is synchronous (the analyzer asks four times a second), the cache is an actor: the
+/// The protocol is synchronous (the aligner asks four times a second), the cache is an actor: the
 /// answer is a snapshot per track, refreshed in the background whenever it is asked for and more
 /// than ``refreshInterval`` old, so a rendition that grows is seen within a tick or two.
 ///
@@ -25,7 +24,7 @@ import Foundation
 /// inode), and one whose entry was re-created points at a different inode than the cache's file.
 /// Both are deleted on the next refresh and by ``sweep()``, which also runs once at start, so an
 /// evicted track never keeps its bytes alive through the link.
-final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable {
+final class AudioCacheRenditions: VersionRenditionProvider, @unchecked Sendable {
     /// How stale a track's snapshot may get before a read schedules a refresh.
     static let refreshInterval: TimeInterval = 0.75
     /// Bound on the per-track session maps, the same cap the other session maps use.
@@ -40,15 +39,12 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
 
     let cache: AudioStreamCache
     let linkDirectory: URL
-    /// A byte source for YouTube's own copy of a video id, for fetching an analysis head. Nil
-    /// leaves ``requestAnalysisHead(for:)`` a no-op.
-    private let headSource: (@Sendable (String) -> (any AudioRangeDataSource)?)?
     /// The cache key the player's own copy of a video id resolves to right now, if the app knows.
     private let playingKey: (@Sendable (String) -> String?)?
     private let now: @Sendable () -> Date
 
     private struct Snapshot {
-        var renditions: [AutomixRendition]
+        var renditions: [VersionRendition]
         var takenAt: Date
         /// Insertion order, for evicting the oldest (two snapshots can share a `takenAt`).
         var order = 0
@@ -57,7 +53,6 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     private let lock = NSLock()
     private var snapshots: [String: Snapshot] = [:]
     private var refreshing: Set<String> = []
-    private var headsAsked: Set<String> = []
     /// Link extension per cache file base: the index is read once per rendition, not per refresh.
     private var extensions: [String: String] = [:]
     /// The link file names each track currently owns, so pruning never lists the directory.
@@ -68,31 +63,29 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
     init(
         cache: AudioStreamCache,
         linkDirectory: URL = AudioCacheRenditions.defaultLinkDirectory,
-        headSource: (@Sendable (String) -> (any AudioRangeDataSource)?)? = nil,
         playingKey: (@Sendable (String) -> String?)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.cache = cache
         self.linkDirectory = linkDirectory
-        self.headSource = headSource
         self.playingKey = playingKey
         self.now = now
         try? FileManager.default.createDirectory(at: linkDirectory, withIntermediateDirectories: true)
         Task.detached(priority: .utility) { [self] in sweep() }
     }
 
-    /// `Library/Caches/AutomixRenditions`: disposable, and on the same volume as the cache (a hard
+    /// `Library/Caches/VersionRenditions`: disposable, and on the same volume as the cache (a hard
     /// link can't cross volumes).
     static var defaultLinkDirectory: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appending(path: "AutomixRenditions", directoryHint: .isDirectory)
+            .appending(path: "VersionRenditions", directoryHint: .isDirectory)
     }
 
-    // MARK: AutomixRenditionProvider
+    // MARK: VersionRenditionProvider
 
-    func renditions(of uri: URL) -> [AutomixRendition] {
+    func renditions(of uri: URL) -> [VersionRendition] {
         guard let trackID = Self.trackID(of: uri) else { return [] }
-        let (current, stale) = lock.withLock { () -> ([AutomixRendition], Bool) in
+        let (current, stale) = lock.withLock { () -> ([VersionRendition], Bool) in
             let snapshot = snapshots[trackID]
             let stale = snapshot.map { now().timeIntervalSince($0.takenAt) > Self.refreshInterval } ?? true
             if stale, refreshing.insert(trackID).inserted { return (snapshot?.renditions ?? [], true) }
@@ -111,46 +104,19 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
         return playingKey?(trackID) ?? trackID
     }
 
-    func requestAnalysisHead(for uri: URL) {
-        guard let trackID = Self.trackID(of: uri), let headSource else { return }
-        guard lock.withLock({ headsAsked.insert(trackID).inserted }) else { return }
-        guard let source = headSource(trackID) else { return }
-        let cache = self.cache
-        Task.detached(priority: .utility) {
-            await cache.requestAnalysisHead(for: .youtube(videoId: trackID), source: source)
-        }
-    }
-
-    func discardBadRendition(for uri: URL, key: String) -> Bool {
-        guard let trackID = Self.trackID(of: uri) else { return false }
-        // The copy the player is reading is fine by definition: the decode that failed was of a
-        // sibling. AudioCache applies the same rule; answering here keeps the protocol synchronous.
-        if let playing = playingKey?(trackID), playing == key { return false }
-        lock.withLock {
-            snapshots[trackID]?.renditions.removeAll { $0.key == key }
-            headsAsked.remove(trackID)
-        }
-        let cache = self.cache
-        Task.detached(priority: .utility) { [self] in
-            _ = await cache.discardBadRendition(AudioCacheKey(rawValue: key), playing: nil)
-            _ = await refresh(trackID: trackID)
-        }
-        return true
-    }
-
     // MARK: Refreshing
 
     /// Re-reads `trackID`'s renditions from the cache, (re)links each data file and drops links to
     /// renditions that are gone. Returns the new snapshot.
     @discardableResult
-    func refresh(trackID: String) async -> [AutomixRendition] {
+    func refresh(trackID: String) async -> [VersionRendition] {
         let onDisk = await cache.renditions(ofTrack: trackID)
-        var result: [AutomixRendition] = []
+        var result: [VersionRendition] = []
         var kept: Set<String> = []
         for rendition in onDisk {
             guard let link = link(for: rendition.key) else { continue }
             kept.insert(link.lastPathComponent)
-            result.append(AutomixRendition(
+            result.append(VersionRendition(
                 key: rendition.key.rawValue,
                 contentLength: rendition.contentLength,
                 cachedPrefix: rendition.cachedPrefix,
@@ -199,7 +165,7 @@ final class AudioCacheRenditions: AutomixRenditionProvider, @unchecked Sendable 
         } catch {
             // Another refresh of the same track (the analyzer's and an alignment's) made it first.
             if Self.sameFile(link, data) { return link }
-            DebugLog.w("Automix", "could not link the cached rendition \(key) for analysis", error: error)
+            DebugLog.w("VersionAlignment", "could not link the cached rendition \(key) for analysis", error: error)
             return nil
         }
     }

@@ -3,7 +3,7 @@ import Foundation
 // Ports AudioCache.CacheMediaDataSource over a NoUpstream factory.
 
 /// Random access to one entry's cached bytes that never fetches: for decoders that read a file
-/// themselves (Automix's analyzer) rather than through AVFoundation.
+/// themselves (a separate decoder) rather than through AVFoundation.
 ///
 /// A read that reaches a region that isn't cached ends there, like the end of a file, so a
 /// partially cached rendition presents itself as a short file that stops where the cache does,

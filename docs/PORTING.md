@@ -13,7 +13,7 @@ Android paths below are relative to [`app/src/main/java/com/music/bitchord/`](ht
 
 BitChord is an unofficial YouTube Music client for Android.
 It lets people search, browse and stream the YouTube Music catalogue, with or without a Google sign-in.
-On top of that it adds lossless add-on sources, crossfade and Automix, synced lyrics, animated cover art, downloads and a yearly-recap screen.
+On top of that it adds lossless add-on sources, crossfade, synced lyrics, animated cover art, downloads and a yearly-recap screen.
 Social extras: Listen Together parties, Discord Rich Presence and scrobbling.
 It is aimed at music fans who want a nicer-looking, more tweakable YouTube Music experience.
 
@@ -256,12 +256,6 @@ Core features come first. Each item has: what the user can do, the source files,
   - Done: with a 6 s crossfade, the songs audibly overlap.
   - Tests: PlaybackTests/CrossfadePlaybackTests.testBothTracksOverlapWithEqualPowerGains, PlaybackTests/CrossfadeCurveTests.testEqualPowerGainsHoldConstantPowerAcrossTheFade, BitChordCoreTests/AppSettingsTests.testRangesAreClamped
   - Note: Overlap is asserted on the gains of two real decks; hearing it is a device check.
-- [x] **Automix (beta)**
-  - DJ-style transitions chosen by beat, tempo and vocal analysis.
-  - Files: `playback/smart/*`, `playback/TransitionFilterProcessor.kt`, `native/analyzer/*`
-  - Done: two songs in a row blend on the beat, without two vocals clashing, using the DSP analyzer's tempo/beat/vocal estimates.
-  - Tests: AutomixTests/TransitionPlannerTests.testBeatMatchedPairGetsAPhraseSwitchThatRespectsThePolicy, AutomixTests/TransitionPlannerTests.testBothSidesSingingShrinksTheOverlapAndReportsTheClash, AutomixTests/TrackAnalyzerTests.testAnalysisWithoutAModelRuntimeKeepsTheDSPEstimate, PlaybackTests/CrossfadePlaybackTests.testAnAutomixSpecIsExecutedWithItsCueRateAndFilters
-  - Note: Blending on the beat is asserted on the planner's output and the executed transition spec; hearing it is a device check.
 - [x] **Equalizer**
   - Dynamic tone pad, or 7 manual bands with 16 presets; balance; automatic preamp.
   - Files: `playback/EqualizerProcessor.kt`, `EqualizerPreset.kt`, `EqualizerCurve.kt`, `ui/screens/EqualizerScreen.kt`
@@ -294,7 +288,7 @@ Core features come first. Each item has: what the user can do, the source files,
   - Changes version and lines up the playback position across the two.
   - Files: `playback/smart/VersionAudioAligner.kt`, `playback/PlayerConnection.kt`
   - Done: switching versions carries on from about the same spot in the song.
-  - Tests: BitChordTests/VersionSwitchWiringTests.testSwitchingVersionsLandsAtTheAlignedPosition, BitChordTests/VersionSwitchTests.testConvertingToVideoCarriesOnFromAboutTheSameSpot, AutomixTests/VersionAudioAlignerTests.testAMusicVideoWithAnIntroSkitLinesUpWithTheSong
+  - Tests: BitChordTests/VersionSwitchWiringTests.testSwitchingVersionsLandsAtTheAlignedPosition, BitChordTests/VersionSwitchTests.testConvertingToVideoCarriesOnFromAboutTheSameSpot, VersionAlignmentTests/VersionAudioAlignerTests.testAMusicVideoWithAnIntroSkitLinesUpWithTheSong
 - [ ] **Audio output picker**
   - Lists outputs with a volume control.
   - Files: `ui/player/AudioOutputSheet.kt`, `ui/player/AudioOutput.kt`, `playback/AudioRouting.kt`
@@ -494,8 +488,6 @@ Core features come first. Each item has: what the user can do, the source files,
 | QuickJS module sources | Android library | `JavaScriptCore` (built into iOS) |
 | EncryptedSharedPreferences and Keystore | Android-only | Keychain for secrets, `UserDefaults` for settings |
 | JNI and C++ analyzer (`native/analyzer`) | JNI glue is Android-only | Keep the C++17, bridge through Swift C++ interop or an Objective-C++ wrapper |
-| ONNX models (Beat This!, open-unmix) | `onnxruntime-android` | Not shipped on iOS; Automix uses the DSP analyzer only |
-| Automix analysis in the background | iOS limits background CPU | Analyse only while playing (the audio background mode helps), or use a `BGProcessingTask` |
 | MediaStore local music | No file system access | `MPMediaQuery` (non-DRM Apple Music library items only) and/or Files import with `UIDocumentPickerViewController` |
 | `READ_MEDIA_AUDIO` permission | Different model | `NSAppleMusicUsageDescription` for the media library; no permission needed for Files import |
 | SAF pickers (backup, folder choice) | Not available | `.fileExporter` / `.fileImporter` in SwiftUI |
@@ -539,7 +531,6 @@ Core features come first. Each item has: what the user can do, the source files,
 | AndroidX security-crypto | Encrypted prefs | Keychain (directly, or `kishikawakatsumi/KeychainAccess`) |
 | SMBJ and BouncyCastle | SMB shares | `AMSMB2` (`amosavian/AMSMB2`, LGPL) |
 | (hand-written) WebDAV client | WebDAV | Keep hand-written on `URLSession`; the logic ports directly |
-| ONNX Runtime Android | Automix models | Not used on iOS; DSP analyzer only |
 | Kizzy (vendored in `com/my/kizzy`) | Discord RPC | Port by hand on `URLSessionWebSocketTask` |
 | (hand-written) MP4, WebM and FLAC taggers | Tags in downloads | Port the MP4 tagger, or use `AVAssetExportSession` metadata; FLAC/WebM need custom code (see Q9) |
 | Go backend (`gorilla/websocket`) | Listen Together server | No change needed |
@@ -555,13 +546,13 @@ Core features come first. Each item has: what the user can do, the source files,
 - **The Discord user-token login breaks Discord's terms of service.** The account can be banned.
 - **Opus streams.** `AVPlayer` can't play YouTube's Opus/WebM, so quality on iOS may top out at AAC around 128 kbps unless you add a decoder.
 - **Google sign-in inside a `WKWebView`** may be blocked as an "insecure browser".
-- **Licences.** The app is GPLv3 and the analyzer C++ is AGPLv3. GPL and App Store terms are widely seen as conflicting.
-- **Background limits.** Automix analysis, the party socket and the Discord socket all need to keep running in the background, which iOS restricts.
+- **Licences.** The app is GPLv3. GPL and App Store terms are widely seen as conflicting.
+- **Background limits.** The party socket and the Discord socket both need to keep running in the background, which iOS restricts.
 - **Size.** `MainActivity.kt` and `PlaybackService.kt` are several thousand lines each, so estimates are uncertain.
 
 ### Open questions and recommendations
 
-These were the questions and recommendations recorded before the port. Code comments cite them by number as Q1 to Q15. Several were later decided differently, as the checklist notes in section 2 say: Discord presence (Q3), legacy module sources (Q4), Automix (Q6) and downloads with embedded tags (Q9) were all ported.
+These were the questions and recommendations recorded before the port. Code comments cite them by number as Q1 to Q15. Several were later decided differently, as the checklist notes in section 2 say: Discord presence (Q3), legacy module sources (Q4) and downloads with embedded tags (Q9) were ported.
 
 Each question has a recommendation and a short reason. Several depend on Q1, so decide that first.
 
@@ -585,9 +576,9 @@ Each question has a recommendation and a short reason. Several depend on Q1, so 
    - Recommendation: AAC in v1 (itag 140 or the `IOS` client's HLS). Use add-ons for lossless. Add Opus only if users ask.
    - Why: AAC plays in `AVPlayer` with lock screen and AirPlay for free. Opus needs an `AVAudioEngine` player plus a decoder library, which is a large chunk of work.
 
-6. **Automix and the models: v1 or later?**
-   - Recommendation: ship Automix with the DSP analyzer only. Do not add a model runtime to the iOS build.
-   - Why: the C++ analyzer already supplies tempo, beat grid, structure and vocal likelihood, and the planner degrades cleanly when evidence is missing. A model runtime adds tens of megabytes, a second toolchain pin and slow, memory-hungry analysis on an iPhone 8.
+6. **Song/music-video version alignment?**
+   - Recommendation: keep version alignment independent of transitions.
+   - Why: comparing both cuts' openings needs no extra analysis runtime; no model runtime is added.
 
 7. **CarPlay in v1?**
    - Recommendation: request the CarPlay audio entitlement now. Build it in v1.1, once playback and library (2.1–2.5) are stable.
@@ -607,14 +598,14 @@ Each question has a recommendation and a short reason. Several depend on Q1, so 
 
 11. **Licence: keep GPLv3 or relicense?**
     - Recommendation: keep GPLv3 and publish the iOS source.
-    - Why: relicensing needs every contributor's consent, and the analyzer C++ is AGPLv3 code ported from another project. With sideloading (Q1) the App Store conflict doesn't apply.
+    - Why: relicensing needs every contributor's consent. With sideloading (Q1) the App Store conflict doesn't apply.
 
 12. **What goes in v1?**
     - Recommendation:
       - v1: 2.1–2.6, plus sleep timer, crossfade, playback speed, deep links, theme and language.
       - v1.1: Listen Together, scrobbling, widgets, CarPlay, add-on sources.
-      - v2: Automix, EQ and spatial, Replay, Canvas, SMB and WebDAV.
-    - Why: v1 then needs only `AVPlayer`, not a custom audio engine. EQ, spatial and Automix all need `AVAudioEngine`, so they can move together.
+      - v2: EQ and spatial, Replay, Canvas, SMB and WebDAV.
+    - Why: v1 then needs only `AVPlayer`, not a custom audio engine. EQ and spatial both need `AVAudioEngine`, so they can move together.
 
 13. **Can you host `apple-app-site-association` on `bitchord.kushagrasingh.in`?**
     - Recommendation: ask the maintainer who owns the domain to host it. Also support `bitchord://party/...` as a fallback.

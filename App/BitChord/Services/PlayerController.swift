@@ -79,7 +79,7 @@ final class PlayerController {
     @PerceptionIgnored var rate: (@Sendable (String, LikeStatus) async throws -> Void)?
     /// Finds the song ↔ music video counterpart of a track (InnerTube's resolveAudio/resolveVideo).
     @PerceptionIgnored var versionFinder: (@MainActor (Song) async -> Song?)?
-    /// Measures the offset between two versions (Automix's VersionAudioAligner), in ms.
+    /// Measures the offset between two versions (VersionAlignment's VersionAudioAligner), in ms.
     @PerceptionIgnored var versionAligner: (@MainActor (Song, Song) async -> Int64?)?
     /// Whether a Listen Together party member put the current track on, for "Played by".
     @PerceptionIgnored var playedBy: (@MainActor (Song) -> String?)?
@@ -88,8 +88,7 @@ final class PlayerController {
     @PerceptionIgnored var qualityUpgrades: QualityUpgradeController? {
         didSet { qualityUpgrades?.player = self }
     }
-    /// Automix's planner, for its analysis readout (``automixPair``).
-    @PerceptionIgnored weak var automix: AutomixTransitionPlanner?
+
     /// Listen Together's say over play and pause (``ListenTogetherSession``): true means the party
     /// handled the press (a locked listener's own pause, or a play held for the party's start).
     @PerceptionIgnored var partyTransport: (@MainActor (_ playing: Bool) async -> Bool)?
@@ -112,7 +111,7 @@ final class PlayerController {
     /// view should ignore a status whose ids don't name the playing track.
     var versionAlignment: VersionAlignmentStatus?
     /// In a Listen Together party: transitions stay off (every device must change track at the
-    /// same moment) and Automix measures nothing.
+    /// same moment); no extra analysis runs.
     var isInParty = false {
         didSet { updateTransitionSuspension() }
     }
@@ -244,21 +243,12 @@ final class PlayerController {
     var sleepTimer: SleepTimerState? { engine.sleepTimer }
     var speed: Float { engine.rate }
     var isTransitioning: Bool { engine.isTransitioning }
-    /// Where Automix's analysis of the playing pair stands (analysing / analysed / failed…) and
-    /// what the planner decided, for stats for nerds. Nil until Automix is first asked.
-    var automixPair: AutomixPairStatus? {
-        guard let pair = automix?.pairStatus, pair.currentId == currentSong?.videoId else { return nil }
-        return pair
-    }
-    /// The Automix window on the scrubber (fractions of the track), once both sides are measured.
-    var transitionWindow: TransitionWindow? { engine.transitionWindow }
     /// The playing track's quality upgrade, for the Now Playing badge ("Upgrading quality"). Nil
-    /// when nothing is being or was upgraded for it.
+    /// when nothing is being or was upgraded for this track.
     var qualityUpgrade: QualityUpgradeStatus? {
         guard let status = qualityUpgrades?.status, status.videoId == currentSong?.videoId else { return nil }
         return status
     }
-    var isSmartMixInProgress: Bool { engine.isSmartMixInProgress }
 
     var pipelineStatus: PipelineStatus {
         guard currentSong != nil, engine.currentItem != nil else { return .idle }
@@ -549,9 +539,9 @@ final class PlayerController {
         trackers.append(ChangeTracker.track({ [weak self] in self?.musicOnlyKey ?? "" }, initial: false) { [weak self] _ in
             self?.maybeConvertToMusicOnly()
         })
-        // A video that arrives by crossfade or Automix becomes the playing song at the hand-over,
-        // with the mix still running, and the swap is refused until it ends: nothing else would ask
-        // again, so the mix ending does.
+        // A video that arrives by crossfade becomes the playing song at the hand-over, with the
+        // mix still running, and the swap is refused until it ends: nothing else would ask again,
+        // so the mix ending does.
         trackers.append(ChangeTracker.track({ [weak self] in self?.engine.isTransitioning ?? false }, initial: false) { [weak self] transitioning in
             guard !transitioning, let self, self.musicOnlyWaitingForMix else { return }
             self.musicOnlyWaitingForMix = false
@@ -1018,12 +1008,9 @@ final class PlayerController {
         trackers.append(ChangeTracker.track({ settings.playbackSpeed }) { [weak self] speed in
             self?.engine.rate = speed
         })
-        trackers.append(ChangeTracker.track({ settings.smartFadeEnabled }) { [weak self] on in
-            self?.engine.automixEnabled = on
-        })
         trackers.append(ChangeTracker.track({ AudioDSPSettings.from(settings) }) { [weak self] dsp in
             guard let self else { return }
-            for processor in self.processors { processor.apply(dsp, automix: settings.smartFadeEnabled) }
+            for processor in self.processors { processor.apply(dsp) }
             self.engine.audioProcessingDidChange()
         })
     }

@@ -17,7 +17,6 @@ final class FakeDeck: TransitionDeck {
     var filters: [TransitionFilterCutoffs] = []
     var retiredCount = 0
     var loadedItemID: String?
-    var loadedCue: TimeInterval?
 
     init(name: String) {
         self.name = name
@@ -44,36 +43,28 @@ final class FakeCrossfadeHost: CrossfadeHost {
     var currentEnd: TimeInterval?
     var upcomingDuration: TimeInterval?
     var crossfadeSeconds: TimeInterval = 6
-    var automixActive = false
-    var planner: TransitionPlanning?
     var transitionsSuspended = false
     var sleepsAfterCurrentTrack = false
     var playbackSpeed: Float = 1
     var now: TimeInterval = 100
 
-    var armed: [(item: PlayableItem, cue: TimeInterval, rate: Float)] = []
+    var armed: [PlayableItem] = []
     var handoffs = 0
     var sleepFadesFinished = 0
     var transitioning = false
-    var mixInProgress = false
-    var window: TransitionWindow?
-    var windowUpdates = 0
 
     var activeTransitionDeck: TransitionDeck { active }
     var standbyTransitionDeck: TransitionDeck { standby }
     var transitionCurrentItem: PlayableItem? { current }
     var transitionUpcomingItem: PlayableItem? { upcoming }
     var transitionCurrentEnd: TimeInterval? { currentEnd }
-    var transitionUpcomingDuration: TimeInterval? { upcomingDuration }
-    var transitionPlanner: TransitionPlanning? { planner }
 
-    func armIncoming(_ item: PlayableItem, cue: TimeInterval, rate: Float) {
-        armed.append((item, cue, rate))
+    func armIncoming(_ item: PlayableItem) {
+        armed.append(item)
         standby.loadedItemID = item.id
-        standby.loadedCue = cue
-        standby.position = cue
+        standby.position = 0
         standby.volume = 0
-        standby.rate = rate
+        standby.rate = playbackSpeed
         standby.playWhenReady = false
         standby.knownDuration = upcomingDuration
     }
@@ -97,10 +88,6 @@ final class FakeCrossfadeHost: CrossfadeHost {
         deck.isReadyToPlay = false
     }
 
-    func setRate(_ rate: Float, on deck: TransitionDeck) {
-        (deck as? FakeDeck)?.rate = rate
-    }
-
     func finishSleepFade(on deck: TransitionDeck) {
         sleepFadesFinished += 1
         deck.playWhenReady = false
@@ -110,15 +97,6 @@ final class FakeCrossfadeHost: CrossfadeHost {
 
     func transitionStateChanged(isTransitioning: Bool) {
         transitioning = isTransitioning
-    }
-
-    func mixInProgressChanged(_ inProgress: Bool) {
-        mixInProgress = inProgress
-    }
-
-    func transitionWindowChanged(_ window: TransitionWindow?) {
-        self.window = window
-        windowUpdates += 1
     }
 
     static func item(_ id: String, duration: TimeInterval? = nil, videoOrigin: Bool = false) -> PlayableItem {
@@ -135,21 +113,5 @@ final class FakeCrossfadeHost: CrossfadeHost {
         host.deckA.knownDuration = duration
         host.deckA.playWhenReady = true
         return host
-    }
-}
-
-/// Returns the spec it was given, and records what it was asked.
-@MainActor
-final class StubPlanner: TransitionPlanning {
-    var spec: TransitionSpec?
-    var contexts: [TransitionContext] = []
-
-    init(spec: TransitionSpec?) {
-        self.spec = spec
-    }
-
-    func transitionSpec(for context: TransitionContext) -> TransitionSpec? {
-        contexts.append(context)
-        return spec
     }
 }

@@ -2,17 +2,17 @@
  * Copyright (C) 2026 Kushagra Singh
  *
  * This program is free software: you can redistribute it and/or modify it
- * under the terms of the GNU General Public License as published by the
- * Free Software Foundation, either version 3 of the License, or (at your
- * option) any later version.
+ * under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful, but
  * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
- * Public License for more details.
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License along
- * with this program. If not, see <https://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
 import BitChordCore
@@ -56,7 +56,7 @@ public struct VersionAlignmentTrack: Sendable, Equatable {
 /// so a second switch is instantaneous. ``status`` walks fetching → measuring → aligned/failed so
 /// stats for nerds can say which happened and what the shift came out as.
 public final class VersionAudioAligner: @unchecked Sendable {
-    private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
+    private static let logger = Logger(subsystem: "com.music.bitchord", category: "VersionAlignment")
 
     /// Envelope hop: 100 frames per second.
     public static let hopMs = 10.0
@@ -126,16 +126,16 @@ public final class VersionAudioAligner: @unchecked Sendable {
     private var currentStatus: AlignmentStatus?
     private var observers: [UUID: AsyncStream<AlignmentStatus?>.Continuation] = [:]
     private var attempt: Int64 = 0
-    private var renditionProvider: AutomixRenditionProvider?
+    private var renditionProvider: VersionRenditionProvider?
     private let session: URLSession
     private let remoteHeadPatch: (@Sendable (inout Data) -> Void)?
 
     /// - Parameters:
     ///   - remoteHeadPatch: applied to the opening of a fetched remote copy before it is decoded;
     ///     the app passes StreamResolution's `YouTubeMP4InitSegment.patchDurations(in:)`. See
-    ///     ``AutomixRemoteAudioFetcher``.
+    ///     ``VersionRemoteAudioFetcher``.
     public init(
-        renditions: AutomixRenditionProvider? = nil,
+        renditions: VersionRenditionProvider? = nil,
         session: URLSession = BitChordHTTP.session,
         remoteHeadPatch: (@Sendable (inout Data) -> Void)? = nil
     ) {
@@ -144,12 +144,12 @@ public final class VersionAudioAligner: @unchecked Sendable {
         self.remoteHeadPatch = remoteHeadPatch
     }
 
-    private func fetcher(headers: [String: String] = [:]) -> AutomixRemoteAudioFetcher {
-        AutomixRemoteAudioFetcher(session: session, maxBytes: Self.remoteFetchBytes, headers: headers, patchHead: remoteHeadPatch)
+    private func fetcher(headers: [String: String] = [:]) -> VersionRemoteAudioFetcher {
+        VersionRemoteAudioFetcher(session: session, maxBytes: Self.remoteFetchBytes, headers: headers, patchHead: remoteHeadPatch)
     }
 
     /// The playback cache the aligner reads openings from.
-    public var renditions: AutomixRenditionProvider? {
+    public var renditions: VersionRenditionProvider? {
         get { withLock { renditionProvider } }
         set { withLock { renditionProvider = newValue } }
     }
@@ -273,8 +273,8 @@ public final class VersionAudioAligner: @unchecked Sendable {
     private func measure(
         sourceURL: URL,
         targetURL: URL,
-        sourceFetcher: AutomixRemoteAudioFetcher,
-        targetFetcher: AutomixRemoteAudioFetcher,
+        sourceFetcher: VersionRemoteAudioFetcher,
+        targetFetcher: VersionRemoteAudioFetcher,
         sourceId: String,
         targetId: String,
         label: String
@@ -282,11 +282,11 @@ public final class VersionAudioAligner: @unchecked Sendable {
         // Both decodes at once rather than one after the other: the measurement runs against the
         // switch's deadline, and a result landing past it is discarded as if it never happened.
         let started = Date()
-        async let sourceDecode = AutomixLocalAudioSource.withAccess(to: sourceURL) {
-            await AutomixAudioDecoder.decodeMono(sourceURL, from: 0, to: Self.regionSeconds, fetcher: sourceFetcher)
+        async let sourceDecode = VersionLocalAudioSource.withAccess(to: sourceURL) {
+            await VersionAudioDecoder.decodeMono(sourceURL, from: 0, to: Self.regionSeconds, fetcher: sourceFetcher)
         }
-        async let targetDecode = AutomixLocalAudioSource.withAccess(to: targetURL) {
-            await AutomixAudioDecoder.decodeMono(targetURL, from: 0, to: Self.regionSeconds, fetcher: targetFetcher)
+        async let targetDecode = VersionLocalAudioSource.withAccess(to: targetURL) {
+            await VersionAudioDecoder.decodeMono(targetURL, from: 0, to: Self.regionSeconds, fetcher: targetFetcher)
         }
         guard let sourcePCM = await sourceDecode, let targetPCM = await targetDecode,
               !sourcePCM.samples.isEmpty, !targetPCM.samples.isEmpty else { return nil }
@@ -322,7 +322,7 @@ public final class VersionAudioAligner: @unchecked Sendable {
     /// Ordered by bytes because neither URI names a particular copy, and a stub a second long can
     /// only correlate to garbage.
     func audioURL(for track: VersionAlignmentTrack) -> URL? {
-        if let local = track.localURL, AutomixLocalAudioSource.isReadable(local) { return local }
+        if let local = track.localURL, VersionLocalAudioSource.isReadable(local) { return local }
         if let provider = renditions,
            let watch = URL(string: "bitchord://watch?v=\(track.videoId)") {
             let onDisk = provider.renditions(of: watch)

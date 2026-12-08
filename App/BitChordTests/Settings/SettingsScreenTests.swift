@@ -13,8 +13,6 @@ final class SettingsSearchTests: XCTestCase {
     func testSearchingCrossfadeFindsTheSetting() {
         let groups = SettingsCatalog.groups(visibility: SettingsVisibility(), search: SettingsSearch("crossfade"))
         XCTAssertTrue(ids(groups).contains(.crossfade))
-        // Automix answers too: "crossfade" is one of its keywords.
-        XCTAssertTrue(ids(groups).contains(.automix))
         XCTAssertEqual(groups.map(\.header), [L10n.playback])
     }
 
@@ -45,12 +43,6 @@ final class SettingsSearchTests: XCTestCase {
     func testAHeaderMatchesEveryRowUnderIt() {
         let groups = SettingsCatalog.groups(visibility: .init(), search: SettingsSearch(L10n.storage))
         XCTAssertEqual(groups.first { $0.id == "storage" }?.rows.count, 3)
-    }
-
-    func testCrossfadeGoesWhileAutomixIsOn() {
-        let groups = SettingsCatalog.groups(visibility: SettingsVisibility(automix: true), search: SettingsSearch(""))
-        XCTAssertFalse(ids(groups).contains(.crossfade))
-        XCTAssertTrue(ids(groups).contains(.automix))
     }
 
     /// With animated covers off the Spotify row is gone, but its keyword still finds the switch
@@ -86,7 +78,6 @@ final class SettingsSearchTests: XCTestCase {
         let settings = makeSettingsTestSettings()
         let app = makeSettingsTestApp(settings: settings)
         settingsHostAndLayOut(NavigationStack { SettingsScreen() }.settingsTestEnvironment(app))
-        settings.smartFadeEnabled = true
         settings.themeMode = .light
         settingsHostAndLayOut(NavigationStack { SettingsScreen() }.settingsTestEnvironment(app), size: CGSize(width: 820, height: 1180))
     }

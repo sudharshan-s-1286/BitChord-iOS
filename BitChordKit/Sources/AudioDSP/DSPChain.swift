@@ -237,7 +237,7 @@ public enum DSPStage: String, CaseIterable, Sendable {
 /// `primaryStage` is the one the readout should name, which is also the first
 /// thing a listener chasing an untouched signal would switch off. The
 /// transition filter, which Android's readout doesn't mention because it only
-/// runs for the length of an Automix blend, comes last.
+/// runs for the length of a transition blend, comes last.
 public struct SignalAlteration: Equatable, Sendable {
     public let alteringStages: [DSPStage]
 

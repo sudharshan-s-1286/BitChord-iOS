@@ -35,9 +35,6 @@
          <TestPlanReference
             reference = "container:BitChordE2E.xctestplan">
          </TestPlanReference>
-         <TestPlanReference
-            reference = "container:AutomixAnalysis.xctestplan">
-         </TestPlanReference>
       </TestPlans>
    </TestAction>
    <LaunchAction

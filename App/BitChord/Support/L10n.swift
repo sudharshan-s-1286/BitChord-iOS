@@ -156,36 +156,6 @@ enum L10n {
     static var autoUnavailableSubtitle: String { tr("auto_unavailable_subtitle") }
     /// Content unavailable
     static var autoUnavailableTitle: String { tr("auto_unavailable_title") }
-    /// Automix [BETA]
-    static var automix: String { tr("automix") }
-    /// Automix · this song: %1$s · next: %2$s
-    static func automixAnalysisStatus(_ a1: String, _ a2: String) -> String { String(format: tr("automix_analysis_status"), locale: LanguageBundle.locale, a1, a2) }
-    /// Times and blends transitions automatically, without a slider. Performance may vary on slower devices
-    static var automixDisabledSubtitle: String { tr("automix_disabled_subtitle") }
-    /// Times and blends every transition from the tracks themselves. Turn it off if the phone gets hot or p
-    static var automixEnabledSubtitle: String { tr("automix_enabled_subtitle") }
-    /// Balanced
-    static var automixModeBalanced: String { tr("automix_mode_balanced") }
-    /// 2 threads · recommended balance of speed, heat and battery
-    static var automixModeBalancedSubtitle: String { tr("automix_mode_balanced_subtitle") }
-    /// Efficient
-    static var automixModeEfficient: String { tr("automix_mode_efficient") }
-    /// 1 thread · lowest heat and battery use · analysis may take longer
-    static var automixModeEfficientSubtitle: String { tr("automix_mode_efficient_subtitle") }
-    /// Performance
-    static var automixModePerformance: String { tr("automix_mode_performance") }
-    /// 4 threads · fastest analysis · higher heat and battery use
-    static var automixModePerformanceSubtitle: String { tr("automix_mode_performance_subtitle") }
-    /// Automix not supported on video songs
-    static var automixNotSupportedVideo: String { tr("automix_not_supported_video") }
-    /// Automix performance
-    static var automixPerformance: String { tr("automix_performance") }
-    /// Sets how much CPU background analysis may use
-    static var automixPerformanceSubtitle: String { tr("automix_performance_subtitle") }
-    /// Higher performance analyses tracks faster, but can use more battery and make the phone warmer.
-    static var automixPerformanceWarning: String { tr("automix_performance_warning") }
-    /// Automix: stopped in listen together
-    static var automixStoppedInParty: String { tr("automix_stopped_in_party") }
     /// AutoPlay
     static var autoplay: String { tr("autoplay") }
     /// Similar music will keep playing

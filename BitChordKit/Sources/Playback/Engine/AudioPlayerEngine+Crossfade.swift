@@ -15,29 +15,26 @@ extension AudioPlayerEngine: CrossfadeHost {
 
     var transitionCurrentEnd: TimeInterval? { active.current?.effectiveEnd }
 
-    var transitionUpcomingDuration: TimeInterval? {
-        if let queued = active.queued, queued.item.id == upcomingItem?.id, let length = queued.duration { return length }
-        return upcomingItem?.duration
-    }
-
     var crossfadeSeconds: TimeInterval { crossfadeDuration }
-    var automixActive: Bool { automixEnabled }
     var sleepsAfterCurrentTrack: Bool { sleepTimer?.afterTrack == true }
     var playbackSpeed: Float { rate }
     var now: TimeInterval { clock.now }
 
-    func armIncoming(_ item: PlayableItem, cue: TimeInterval, rate: Float) {
+    func armIncoming(_ item: PlayableItem) {
         let deck = standby
+        let rate = playbackSpeed
         armTask?.cancel()
         deck.retire(rate: rate)
         deck.volume = 0
         armTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let entry = try await self.makeEntry(for: item, on: deck, preciselyTimed: cue > 0.05)
+                let entry = try await self.makeEntry(for: item, on: deck, preciselyTimed: false)
                 guard self.crossfade.armedIncomingID == item.id, deck === self.standby else { return }
-                var at = cue
-                if self.skipSilence, cue <= 0.05, let lead = await self.leadingSkipTarget(for: item.id) { at = lead }
+                // Nothing says where in the incoming track to start, so it opens at 0:00; skip
+                // silence trims a silent intro here exactly as it would on a plain start.
+                var at: TimeInterval = 0
+                if self.skipSilence, let lead = await self.leadingSkipTarget(for: item.id) { at = lead }
                 guard self.crossfade.armedIncomingID == item.id, deck === self.standby else { return }
                 deck.pause()
                 deck.volume = 0
@@ -76,10 +73,6 @@ extension AudioPlayerEngine: CrossfadeHost {
         deck.retire(rate: rate)
     }
 
-    func setRate(_ rate: Float, on deck: TransitionDeck) {
-        (deck as? PlaybackDeck)?.rate = rate
-    }
-
     func finishSleepFade(on deck: TransitionDeck) {
         deck.playWhenReady = false
         deck.volume = 1
@@ -99,13 +92,5 @@ extension AudioPlayerEngine: CrossfadeHost {
             active.rate = rate
             standby.rate = rate
         }
-    }
-
-    func mixInProgressChanged(_ inProgress: Bool) {
-        if isSmartMixInProgress != inProgress { isSmartMixInProgress = inProgress }
-    }
-
-    func transitionWindowChanged(_ window: TransitionWindow?) {
-        if transitionWindow != window { transitionWindow = window }
     }
 }

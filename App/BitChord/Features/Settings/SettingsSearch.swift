@@ -48,7 +48,7 @@ enum SettingsRowID: String, CaseIterable, Hashable {
     // Downloads
     case downloadQuality, downloadWifiOnly
     // Playback
-    case preferMusicOnly, loudnessNormalization, crossfade, automix, automixPerformance, skipSilence,
+    case preferMusicOnly, loudnessNormalization, crossfade, skipSilence,
          spatialAudio, equalizer
     // Appearance
     case theme, reduceAnimation, reduceDynamicBlur, fullScreenCoverArt, legacyMeshGradient,
@@ -83,8 +83,6 @@ struct SettingsGroupSpec: Hashable, Identifiable {
 
 /// The switches that decide which rows exist at all, read off `AppSettings`.
 struct SettingsVisibility: Hashable {
-    /// Automix picks its own overlap, so the crossfade slider goes while it is on.
-    var automix = false
     /// The cellular and Spotify rows only mean something while animated covers are on.
     var animatedCanvas = true
     /// The lyrics blur, sources and translation rows only mean something while synced lyrics are on.
@@ -113,16 +111,10 @@ enum SettingsCatalog {
         func row(_ id: SettingsRowID, _ title: String, _ extra: String..., sub: Bool = false) -> SettingsRowSpec {
             SettingsRowSpec(id: id, keywords: [title] + extra, isSubRow: sub)
         }
-        var playback = [
+        let playback = [
             row(.preferMusicOnly, L10n.preferMusicOnly, "video", "audio", "music video"),
             row(.loudnessNormalization, L10n.loudnessNormalization, "loudness", "volume", "normalize", "replaygain", "lufs"),
-        ]
-        if !v.automix {
-            playback.append(row(.crossfade, L10n.crossfade, "fade", "gapless"))
-        }
-        playback += [
-            row(.automix, L10n.automix, "crossfade", "smart fade", "mix"),
-            row(.automixPerformance, L10n.automixPerformance, "cpu", "battery"),
+            row(.crossfade, L10n.crossfade, "fade", "gapless"),
             row(.skipSilence, L10n.skipSilence, "silence"),
             row(.spatialAudio, L10n.spatialAudio, "surround", "3d"),
             row(.equalizer, L10n.equalizer, "eq", "bass", "treble"),

@@ -66,8 +66,8 @@
     {
       "target": {
         "containerPath": "container:../BitChordKit",
-        "identifier": "AutomixTests",
-        "name": "AutomixTests"
+        "identifier": "VersionAlignmentTests",
+        "name": "VersionAlignmentTests"
       }
     },
     {

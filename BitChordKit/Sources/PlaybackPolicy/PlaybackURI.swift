@@ -111,7 +111,7 @@ public enum PlaybackURI {
         }
         if let explicit = song.isExplicit { query += "&e=\(explicit ? "1" : "0")" }
         // `m` controls source routing, not player policy. A converted catalogue track keeps
-        // isVideoOrigin for Automix but is audio here, so the normal upgrade path can improve it.
+        // isVideoOrigin set but is audio here, so the normal upgrade path can improve it.
         if song.isVideo { query += "&\(musicVideoParameter)=1" }
         return query
     }

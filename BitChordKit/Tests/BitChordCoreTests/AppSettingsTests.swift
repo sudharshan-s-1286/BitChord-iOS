@@ -27,8 +27,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(s.wifiOnlyDownloads)
         XCTAssertEqual(s.upgradeLengthSlackSeconds, 3)
         XCTAssertEqual(s.crossfadeSeconds, 0)
-        XCTAssertFalse(s.smartFadeEnabled)
-        XCTAssertEqual(s.automixPerformanceMode, .balanced)
         XCTAssertFalse(s.skipSilence)
         XCTAssertTrue(s.loudnessNormalization)
         XCTAssertTrue(s.dolbyAtmos)
@@ -124,8 +122,6 @@ final class AppSettingsTests: XCTestCase {
         s.downloadQuality = .standard
         s.wifiOnlyDownloads = false
         s.crossfadeSeconds = 6
-        s.smartFadeEnabled = true
-        s.automixPerformanceMode = .performance
         s.skipSilence = true
         s.loudnessNormalization = false
         s.dolbyAtmos = false
@@ -218,8 +214,6 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertEqual(r.downloadQuality, .standard)
         XCTAssertFalse(r.wifiOnlyDownloads)
         XCTAssertEqual(r.crossfadeSeconds, 6)
-        XCTAssertTrue(r.smartFadeEnabled)
-        XCTAssertEqual(r.automixPerformanceMode, .performance)
         XCTAssertTrue(r.skipSilence)
         XCTAssertFalse(r.loudnessNormalization)
         XCTAssertFalse(r.dolbyAtmos)

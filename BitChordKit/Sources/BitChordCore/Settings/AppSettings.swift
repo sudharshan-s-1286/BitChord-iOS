@@ -7,8 +7,7 @@ import Perception
 // prefer_usb_dac, high_performance_mode, performance_refresh_rate, liquid_glass,
 // stop_on_task_removed, filter_non_music_audio and local_music_folder_uri (MediaStore scanning),
 // audioSessionId. `meteredConnection` is replaced by NetworkMonitor (pass its status to the
-// derived-value methods). The Automix runtime flows (smartMixInProgress, smartAnalysis, …) were
-// never settings and belong to Playback/Automix; their value types live in SettingsEnums.swift.
+// derived-value methods). Runtime playback state is not persisted here.
 
 /// Every user setting, persisted to `UserDefaults` and observable from SwiftUI.
 ///
@@ -106,18 +105,6 @@ public final class AppSettings {
             if clamped != crossfadeSeconds { crossfadeSeconds = clamped; return }
             write(.crossfadeSeconds, crossfadeSeconds)
         }
-    }
-
-    /// Automix: let the analyser pick each transition's timing and length. ``crossfadeSeconds`` is
-    /// only the fallback while a pair is still being analysed. Off by default: analysis costs a
-    /// background decode per track.
-    public var smartFadeEnabled: Bool = false {
-        didSet { write(.smartFadeEnabled, smartFadeEnabled) }
-    }
-
-    /// CPU budget for Automix's beat and vocal analysis.
-    public var automixPerformanceMode: AutomixPerformanceMode = .balanced {
-        didSet { write(.automixPerformanceMode, automixPerformanceMode.rawValue) }
     }
 
     public var skipSilence: Bool = false {
@@ -891,8 +878,6 @@ public final class AppSettings {
         wifiOnlyDownloads = readBool(.wifiOnlyDownloads, default: true)
 
         crossfadeSeconds = readInt(.crossfadeSeconds, default: 0)
-        smartFadeEnabled = readBool(.smartFadeEnabled, default: false)
-        automixPerformanceMode = readEnum(.automixPerformanceMode, default: .balanced)
         skipSilence = readBool(.skipSilence, default: false)
         loudnessNormalization = readBool(.loudnessNormalization, default: true)
         dolbyAtmos = readBool(.dolbyAtmos, default: true)

@@ -232,11 +232,10 @@ struct PlayerHeroBanner: View {
 
 // MARK: - Stats for nerds
 
-/// The measured stream on the foot of the sleeve, and under it what Automix's analysis is doing.
+/// The measured stream on the foot of the sleeve.
 /// A shadow keeps the white line legible over a pale stretch of cover.
 struct PlayerNerdStatsOverlay: View {
     let statsLine: String?
-    let automixLine: String?
     /// The lock screen's animated-cover chain, when the player passes it.
     var lockArt: LockArtDiagnostic? = nil
 
@@ -247,9 +246,6 @@ struct PlayerNerdStatsOverlay: View {
                     Text(statsLine)
                         .foregroundStyle(.white.opacity(0.65))
                         .accessibilityIdentifier("nowPlaying.nerdStats")
-                }
-                if let automixLine {
-                    Text(automixLine).foregroundStyle(.white.opacity(0.5))
                 }
                 if let lockArt {
                     // Re-read every second: what the system lists and what it actually holds now.

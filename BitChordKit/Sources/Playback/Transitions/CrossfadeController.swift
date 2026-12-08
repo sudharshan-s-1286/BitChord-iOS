@@ -31,34 +31,28 @@ protocol CrossfadeHost: AnyObject {
     var transitionUpcomingItem: PlayableItem? { get }
     /// Where the current item ends, allowing for a silent outro that skip silence trims.
     var transitionCurrentEnd: TimeInterval? { get }
-    var transitionUpcomingDuration: TimeInterval? { get }
     /// The listener's crossfade length in seconds; 0 is off.
     var crossfadeSeconds: TimeInterval { get }
-    var automixActive: Bool { get }
-    var transitionPlanner: TransitionPlanning? { get }
     /// True in a Listen Together party or while a version swap owns the standby deck.
     var transitionsSuspended: Bool { get }
     var sleepsAfterCurrentTrack: Bool { get }
     var playbackSpeed: Float { get }
     var now: TimeInterval { get }
 
-    /// Loads `item` onto the standby deck at `cue`, silent and paused, at `rate`.
-    func armIncoming(_ item: PlayableItem, cue: TimeInterval, rate: Float)
+    /// Loads `item` onto the standby deck, silent and paused, from its first frame.
+    func armIncoming(_ item: PlayableItem)
     /// Moves the session onto the standby deck, which has just started the incoming track, and
     /// stops the outgoing deck advancing into it by itself.
     func handOffToStandby()
     /// Empties a deck and resets its volume, rate and filter.
     func retire(_ deck: TransitionDeck)
-    func setRate(_ rate: Float, on deck: TransitionDeck)
     /// The sleep timer's fade-out finished: pause and disarm the timer.
     func finishSleepFade(on deck: TransitionDeck)
     func transitionStateChanged(isTransitioning: Bool)
-    func mixInProgressChanged(_ inProgress: Bool)
-    func transitionWindowChanged(_ window: TransitionWindow?)
 }
 
 /// A real crossfade: two tracks audible at once, the outgoing one falling as the incoming one rises
-/// (port of the Android `CrossfadeController`).
+/// (port of the Android `CrossfadeController`, standard-crossfade path).
 ///
 /// ## Two decks, and which plays what
 ///
@@ -93,7 +87,7 @@ final class CrossfadeController {
     enum Phase: Equatable {
         /// Nothing in flight; watching for the next transition.
         case idle
-        /// The standby is loading the incoming track at its cue. Silent and uncommitted.
+        /// The standby is loading the incoming track. Silent and uncommitted.
         case arming
         /// Incoming rising on one deck, outgoing falling on the other.
         case fading
@@ -105,13 +99,11 @@ final class CrossfadeController {
 
     /// Ramp used when a fade is interrupted, so an interruption has no click in it.
     static let bailDuration: TimeInterval = 0.12
-    /// Head start the standby gets to open the incoming track and buffer to its cue.
+    /// Head start the standby gets to open the incoming track and buffer before the fade.
     static let armLead: TimeInterval = 4
     /// Longest a transition waits on an incoming track that won't become ready; past this the queue
     /// moves on plainly — a missed crossfade rather than a broken one.
     static let armTimeout: TimeInterval = 12
-    /// Automix's overlap before analysis lands, when the listener has no crossfade length set.
-    static let defaultSmartFallback: TimeInterval = 6
     /// Where ``startLatency`` starts before anything has been measured: what an `AVPlayer` with a
     /// post-effects tap measures on a Mac.
     static let initialStartLatency: TimeInterval = 0.25
@@ -139,9 +131,6 @@ final class CrossfadeController {
     /// Whether the handoff has happened, which decides who owns what if the transition is unwound.
     private var handedOff = false
     private var spec = TransitionSpec(startTime: 0, overlap: 0)
-    /// Which setting armed this transition, so switching the *other* one off isn't read as the fade
-    /// being turned off (an Automix transition normally runs with the crossfade length at zero).
-    private var smart = false
     private var armedItemID: String?
     private var armDeadline: TimeInterval = 0
     private var bailStartedAt: TimeInterval = 0
@@ -154,8 +143,7 @@ final class CrossfadeController {
     /// for this transition.
     private var fadeStartedAt: TimeInterval = 0
     private var latencyMeasured = true
-    /// Where the incoming deck stood when it was told to play: the spec's cue, or past it when the
-    /// engine opened the track past a silent intro.
+    /// Where the incoming deck stood when it was told to play.
     private var fadeCue: TimeInterval = 0
 
     /// How long a deck told to play takes to be *heard*, in seconds of wall time: the fade is started
@@ -267,29 +255,12 @@ final class CrossfadeController {
 
     private func considerAutoTransition() {
         let active = host.activeTransitionDeck
-        // Only Automix marks a window; one it drew before being switched off would otherwise stay,
-        // and a paused deck is exactly when it is switched off with no tick getting past the next line.
-        if !host.automixActive { host.transitionWindowChanged(nil) }
         guard active.isPlaying else { return }
-        if host.transitionsSuspended {
-            host.transitionWindowChanged(nil)
-            host.mixInProgressChanged(false)
-            return
-        }
-        guard let current = host.transitionCurrentItem, let upcoming = host.transitionUpcomingItem else {
-            host.transitionWindowChanged(nil)
-            return
-        }
+        if host.transitionsSuspended { return }
+        guard let current = host.transitionCurrentItem, let upcoming = host.transitionUpcomingItem else { return }
         guard let end = host.transitionCurrentEnd, end > 0 else { return }
         // Repeat-one would crossfade the track into itself.
-        if upcoming.id == current.id {
-            host.transitionWindowChanged(nil)
-            return
-        }
-        if host.automixActive {
-            considerSmartTransition(current: current, upcoming: upcoming, end: end)
-            return
-        }
+        if upcoming.id == current.id { return }
         let configured = host.crossfadeSeconds
         guard configured > 0 else { return }
         let fade = Self.fadeLength(configured: configured, duration: end)
@@ -302,56 +273,10 @@ final class CrossfadeController {
             beginSleepFadeOut(fade)
             return
         }
-        // Arm early: the standby has to open the incoming track and buffer to its cue before the
-        // fade is due, not start then.
+        // Arm early: the standby has to open the incoming track and buffer before the fade is due,
+        // not start then.
         guard remaining <= fade + Self.armLead else { return }
-        begin(.crossfade(endingAt: end, overlap: fade), smart: false, incoming: upcoming)
-    }
-
-    private func considerSmartTransition(current: PlayableItem, upcoming: PlayableItem, end: TimeInterval) {
-        // Automix's analysis and cueing never apply to either side of a video row.
-        if current.isVideoOrigin || upcoming.isVideoOrigin {
-            host.transitionWindowChanged(nil)
-            host.mixInProgressChanged(false)
-            return
-        }
-        let active = host.activeTransitionDeck
-        let fallback = host.crossfadeSeconds > 0 ? host.crossfadeSeconds : Self.defaultSmartFallback
-        let planned: TransitionSpec?
-        if let planner = host.transitionPlanner {
-            planned = planner.transitionSpec(for: TransitionContext(
-                outgoing: current,
-                incoming: upcoming,
-                position: active.position,
-                duration: end,
-                incomingDuration: host.transitionUpcomingDuration,
-                fallbackOverlap: fallback
-            ))
-        } else {
-            // No planner wired: what the planner answers for a pair with no analysis — a plain fade
-            // of the fallback length.
-            let fade = Self.fadeLength(configured: fallback, duration: end)
-            planned = fade > 0 ? .crossfade(endingAt: end, overlap: fade) : nil
-        }
-        guard let spec = planned else {
-            host.transitionWindowChanged(nil)
-            return
-        }
-        host.transitionWindowChanged(spec.markerVisible ? TransitionWindow(
-            start: min(max(spec.startTime / end, 0), 1),
-            end: min(max(spec.endTime / end, 0), 1)
-        ) : nil)
-        guard spec.overlap > 0 else { return }
-        let remaining = spec.startTime - active.position
-        if host.sleepsAfterCurrentTrack {
-            guard remaining <= 0 else { return }
-            beginSleepFadeOut(spec.overlap)
-            return
-        }
-        // Same arm-ahead margin, measured against the plan's own start: an analysed mix-out point
-        // can sit well before the file ends.
-        guard remaining <= Self.armLead else { return }
-        begin(spec, smart: true, incoming: upcoming)
+        begin(.crossfade(endingAt: end, overlap: fade), incoming: upcoming)
     }
 
     /// The configured length, kept off tracks too short to spend it on: a fade that swallows a
@@ -363,30 +288,28 @@ final class CrossfadeController {
 
     // MARK: - Transition lifecycle
 
-    /// Loads the standby with the incoming track at the cue, silent. Nothing is committed: a skip,
-    /// a queue edit or a pause during arming costs only the standby's decoder.
-    private func begin(_ spec: TransitionSpec, smart: Bool, incoming item: PlayableItem) {
+    /// Loads the standby with the incoming track, silent. Nothing is committed: a skip, a queue
+    /// edit or a pause during arming costs only the standby's decoder.
+    private func begin(_ spec: TransitionSpec, incoming item: PlayableItem) {
         let out = host.activeTransitionDeck
         let into = host.standbyTransitionDeck
         guard out !== into else { return }
         self.spec = spec
-        self.smart = smart
         armedItemID = item.id
         armDeadline = host.now + Self.armTimeout
         handedOff = false
         outgoing = out
         incoming = into
         PlaybackLog.debug(
-            "arm \(smart ? "smart" : "standard") fade=\(spec.overlap)s start=\(spec.startTime)s cue=\(spec.incomingCueTime)s rate=\(spec.incomingRate) at=\(out.position)s",
+            "arm fade=\(spec.overlap)s start=\(spec.startTime)s at=\(out.position)s",
             about: item.trackID
         )
         phase = .arming
         host.transitionStateChanged(isTransitioning: true)
-        // Stacks the beatmatch stretch on the listener's speed rather than replacing it.
-        host.armIncoming(item, cue: spec.incomingCueTime, rate: host.playbackSpeed * Float(spec.incomingRate))
+        host.armIncoming(item)
     }
 
-    /// Waits for the standby to be ready at its cue and for the outgoing track to reach the fade.
+    /// Waits for the standby to be ready and for the outgoing track to reach the fade.
     private func driveArming() {
         guard let out = outgoing, let into = incoming else { return bail() }
         guard stillWorthFading() else { return bail() }
@@ -416,9 +339,7 @@ final class CrossfadeController {
         // transition it completes — snapping the incoming track to full volume for a tick.
         phase = .fading
         host.handOffToStandby()
-        host.mixInProgressChanged(smart && spec.isRealMix)
-        // The queue has moved on, so a window drawn on the old track's scrubber is stale.
-        host.transitionWindowChanged(nil)
+        // The queue has moved on; nothing keyed on what follows the incoming track still applies.
     }
 
     /// The crossfade proper, driven off the incoming track's position so a pause parks it.
@@ -434,9 +355,8 @@ final class CrossfadeController {
 
         into.volume = spec.incomingGain.gain(at: progress)
         out.volume = spec.outgoingGain.gain(at: progress)
-        rideFilters(progress)
 
-        let switchedOff = smart ? !host.automixActive : host.crossfadeSeconds <= 0
+        let switchedOff = host.crossfadeSeconds <= 0
         if progress >= 1 || out.hasEnded || out.isIdle || switchedOff {
             finish()
         }
@@ -446,18 +366,12 @@ final class CrossfadeController {
     /// position does not account for is the latency.
     private func measureStartLatency(contentElapsed: TimeInterval) {
         latencyMeasured = true
-        let rate = Double(host.playbackSpeed) * spec.incomingRate
+        let rate = Double(host.playbackSpeed)
         guard rate > 0 else { return }
         let measured = (host.now - fadeStartedAt) - contentElapsed / rate
         guard measured.isFinite else { return }
         let clamped = min(max(measured, 0), Self.maxStartLatency)
         startLatency = startLatency > 0 ? (startLatency + clamped) / 2 : clamped
-    }
-
-    private func rideFilters(_ progress: Double) {
-        let cutoffs = spec.filters.cutoffs(at: progress)
-        incoming?.setTransitionFilter(cutoffs.incoming)
-        outgoing?.setTransitionFilter(cutoffs.outgoing)
     }
 
     /// Fades the track playing now to silence over `fade` and pauses — the span a real transition
@@ -518,10 +432,8 @@ final class CrossfadeController {
     private func bail() {
         guard phase != .idle, phase != .bailing else { return }
         PlaybackLog.debug("bail from \(phase)")
-        host.mixInProgressChanged(false)
         guard handedOff else { return finish() }
-        // Glided open rather than snapped (the processor glides): a bail can catch a bass swap
-        // mid-handover with the incoming track's low end lifted out.
+        // Glided open rather than snapped (the processor glides).
         incoming?.setTransitionFilter(.open)
         outgoing?.setTransitionFilter(.open)
         incoming?.volume = 1
@@ -532,15 +444,10 @@ final class CrossfadeController {
 
     private func finish() {
         if phase != .idle { settledAt = host.now }
-        host.mixInProgressChanged(false)
         incoming?.setTransitionFilter(.open)
         outgoing?.setTransitionFilter(.open)
         if handedOff {
-            if let incoming {
-                incoming.volume = 1
-                // Undoes the beatmatch stretch; idempotent when there was none.
-                host.setRate(host.playbackSpeed, on: incoming)
-            }
+            incoming?.volume = 1
             if let outgoing { host.retire(outgoing) }
         } else {
             outgoing?.volume = 1
@@ -554,9 +461,8 @@ final class CrossfadeController {
         host.transitionStateChanged(isTransitioning: false)
     }
 
-    /// Still a next track, and still switched on by whichever setting armed this one.
+    /// Still a next track, and the listener's crossfade still on.
     private func stillWorthFading() -> Bool {
-        let stillOn = smart ? host.automixActive : host.crossfadeSeconds > 0
-        return stillOn && host.transitionUpcomingItem?.id == armedItemID
+        host.crossfadeSeconds > 0 && host.transitionUpcomingItem?.id == armedItemID
     }
 }

@@ -21,7 +21,7 @@ public enum AudioContentType {
     public static let coreAudio = "com.apple.coreaudio-format"
     public static let ogg = "org.xiph.ogg-audio"
     /// YouTube's Opus renditions. AVFoundation can't play these on iOS 17 (PORTING §6, Q5); the
-    /// cache still stores them for Automix analysis and reports them honestly.
+    /// cache still stores them for version analysis and reports them honestly.
     public static let webm = "org.webmproject.webm"
     public static let ac3 = "public.ac3-audio"
     public static let eac3 = "public.enhanced-ac3-audio"

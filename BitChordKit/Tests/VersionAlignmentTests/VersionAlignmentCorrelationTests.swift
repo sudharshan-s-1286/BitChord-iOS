@@ -1,5 +1,5 @@
 import XCTest
-@testable import Automix
+@testable import VersionAlignment
 
 /// Port of VersionAudioAlignerCorrelationTest.kt.
 ///

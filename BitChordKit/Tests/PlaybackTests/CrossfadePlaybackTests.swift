@@ -2,7 +2,7 @@ import AVFoundation
 import XCTest
 @testable import Playback
 
-/// Crossfades and Automix transitions executed on the engine's two real players.
+/// Standard equal-power crossfades executed on the engine's two real players.
 @MainActor
 final class CrossfadePlaybackTests: EngineTestCase {
     struct Sample {
@@ -88,7 +88,6 @@ final class CrossfadePlaybackTests: EngineTestCase {
         XCTAssertEqual(h.engine.deck(outgoing).volume, 1)
         XCTAssertEqual(h.engine.deck(incoming).volume, 1)
         XCTAssertTrue(h.engine.isPlaying)
-        XCTAssertFalse(h.engine.isSmartMixInProgress, "a plain crossfade is not advertised as a mix")
     }
 
     /// Taking the queued item off a player this near its item's end cuts the outgoing track's sound
@@ -183,96 +182,5 @@ final class CrossfadePlaybackTests: EngineTestCase {
         h.engine.play()
         await waitUntil("both decks running again") { h.engine.deck(.a).isPlaying && h.engine.deck(.b).isPlaying }
         await waitUntil("fade completes", timeout: 6) { !h.engine.isTransitioning }
-    }
-
-    func testAnAutomixSpecIsExecutedWithItsCueRateAndFilters() async throws {
-        let first = try tone(5, name: "automix-1")
-        let second = try tone(8, frequency: 550, name: "automix-2")
-        let h = harness(queue: [first, second])
-        let planner = FixedPlanner(spec: TransitionSpec(
-            startTime: 2.5,
-            overlap: 1.5,
-            incomingCueTime: 1.0,
-            incomingRate: 1.25,
-            filters: .keyframes(
-                incoming: [
-                    TransitionFilterKeyframe(progress: 0, cutoffs: .init(lowPassHz: 20_000, highPassHz: 800)),
-                    TransitionFilterKeyframe(progress: 1, cutoffs: .open),
-                ],
-                outgoing: [
-                    TransitionFilterKeyframe(progress: 0, cutoffs: .open),
-                    TransitionFilterKeyframe(progress: 1, cutoffs: .init(lowPassHz: 400, highPassHz: 20)),
-                ]
-            ),
-            markerVisible: true
-        ))
-        h.engine.transitionPlanner = planner
-        h.engine.automixEnabled = true
-        h.engine.load(first, playWhenReady: true)
-        let outgoing = h.engine.activeDeckID
-        let incoming: PlaybackDeckID = outgoing == .a ? .b : .a
-
-        await waitUntil("window shown") { h.engine.transitionWindow != nil }
-        XCTAssertEqual(h.engine.transitionWindow?.start ?? 0, 0.5, accuracy: 0.01)
-        XCTAssertEqual(h.engine.transitionWindow?.end ?? 0, 0.8, accuracy: 0.01)
-
-        let samples = await sample(h) { h.engine.currentItem?.id == second.id && !h.engine.isTransitioning }
-        let fading = samples.filter { $0.phase == .fading }
-        XCTAssertFalse(fading.isEmpty)
-        // The beatmatch stretch stacks on the listener's speed while the tracks overlap…
-        let incomingRates = fading.map { incoming == .a ? $0.rateA : $0.rateB }.filter { $0 > 0 }
-        XCTAssertFalse(incomingRates.isEmpty)
-        for rate in incomingRates { XCTAssertEqual(rate, 1.25, accuracy: 0.01) }
-        // …and is undone when the transition finishes.
-        XCTAssertEqual(h.engine.deck(incoming).player.defaultRate, 1, accuracy: 0.001)
-        XCTAssertEqual(h.delegate.changes.last?.reason, .crossfade)
-        XCTAssertNil(h.engine.transitionWindow, "the marker goes as the queue moves on")
-
-        // The incoming track opened at its cue, not at 0:00. The first buffers after a seek start
-        // a little before it: the time-pitch stage renders ~0.19 s of look-back (measured at rates
-        // 0.8, 1 and 1.25 alike).
-        let incomingProcessor = try XCTUnwrap(h.processors[incoming])
-        let firstFrame = Double(try XCTUnwrap(incomingProcessor.framePositions.first)) / ToneFile.sampleRate
-        XCTAssertGreaterThan(firstFrame, 0.65)
-        XCTAssertLessThan(firstFrame, 1.1)
-        // Filter automation reached both decks' processors, and both were opened at the end.
-        XCTAssertTrue(incomingProcessor.filters.contains { $0.highPassHz > 100 })
-        XCTAssertTrue(h.processors[outgoing]?.filters.contains { $0.lowPassHz < 5_000 } == true)
-        XCTAssertEqual(incomingProcessor.filters.last, .open)
-        XCTAssertEqual(h.processors[outgoing]?.filters.last, .open)
-        XCTAssertFalse(planner.contexts.isEmpty)
-        XCTAssertEqual(planner.contexts.first?.outgoing.id, first.id)
-        XCTAssertEqual(planner.contexts.first?.incoming.id, second.id)
-    }
-
-    func testAPlanMarkedAsARealMixLightsTheScrubber() async throws {
-        let first = try tone(4, name: "automix-real-1")
-        let second = try tone(6, frequency: 550, name: "automix-real-2")
-        let h = harness(queue: [first, second])
-        let planner = FixedPlanner(spec: TransitionSpec(startTime: 2.5, overlap: 1.2, incomingCueTime: 0.5))
-        h.engine.transitionPlanner = planner
-        h.engine.automixEnabled = true
-        h.engine.load(first, playWhenReady: true)
-        await waitUntil("fading", timeout: 8) { h.engine.crossfade.phase == .fading }
-        XCTAssertTrue(h.engine.isSmartMixInProgress)
-        await waitUntil("done", timeout: 4) { !h.engine.isTransitioning }
-        XCTAssertFalse(h.engine.isSmartMixInProgress)
-        withExtendedLifetime(planner) {}
-    }
-}
-
-/// A planner that always answers with the same spec, and remembers what it was asked.
-@MainActor
-final class FixedPlanner: TransitionPlanning {
-    var spec: TransitionSpec?
-    var contexts: [TransitionContext] = []
-
-    init(spec: TransitionSpec?) {
-        self.spec = spec
-    }
-
-    func transitionSpec(for context: TransitionContext) -> TransitionSpec? {
-        contexts.append(context)
-        return spec
     }
 }

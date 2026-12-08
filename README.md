@@ -40,7 +40,7 @@ Where iOS cannot do what Android does, the port uses the closest iOS equivalent 
 - Search, browse and play the YouTube Music catalogue: Home, Explore, moods and genres, artist, album and playlist pages.
 - Separate streaming quality for Wi-Fi and mobile data, plus a Dolby Atmos option.
 - Optional add-on sources for lossless and Atmos streams, with YouTube Music as the fallback. Sources can be added, tested and reordered.
-- Crossfade from 0 to 12 seconds, and Automix, which plans each transition from the beat grid and vocal activity of both tracks.
+- Crossfade from 0 to 12 seconds.
 - Loudness normalization, skip silence, stereo widening and a built-in equalizer.
 - A sleep timer: 15, 30, 45 or 60 minutes, or the end of the current track.
 - An on-device song cache with an adjustable size limit.
@@ -201,8 +201,7 @@ BitChordKit/              Swift package with all non-UI logic, one module per su
     Playback              the AVPlayer engine, crossfade and system media controls
     AudioCache            on-disk cache for streamed audio
     AudioDSP              equalizer, loudness, skip silence and spatial audio
-    Automix               transition planning with the beat and vocal models
-    AutomixAnalyzer       C++ audio analyzer behind a C header
+    VersionAlignment      song/music-video alignment: decode, correlation, cache adapter
     Lyrics                lyrics providers, parsing, storage and translation
     Downloads             offline downloads, tagging and Files imports
     NetworkLibrary        SMB and WebDAV libraries
@@ -240,7 +239,7 @@ Thanks also to the [contributors to BitChord for Android](https://github.com/kus
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists every third-party work in this repository or linked into the app, with its licence. In short:
 
 - [AMSMB2](https://github.com/amosavian/AMSMB2), which wraps libsmb2 (LGPL-2.1), for SMB shares.
-- [Orchard](https://github.com/SFG5453/Orchard) by SFG545. The Automix analyzer and several Automix files are ported from Orchard through BitChord for Android and stay under AGPL-3.0.
+- [Orchard](https://github.com/SFG5453/Orchard) by SFG545; the version-alignment audio decoder is modeled on Orchard's audio decoder.
 - Stream resolution follows NewPipe Extractor, InnerTubeX and zemer-cipher; the Discord integration ports Kizzy; the artwork colours port AndroidX Palette and ColorUtils.
 
 ### Services
@@ -258,4 +257,4 @@ BitChord for iOS is an independent, community-driven third-party audio player an
 
 ## License
 
-BitChord for iOS is licensed under the [GNU General Public License v3.0](LICENSE). It is a port of BitChord for Android, which is GPL-3.0, so the port carries the same license. The files ported from Orchard remain under the [GNU Affero General Public License v3.0](LICENSES/AGPL-3.0.txt), as their headers state. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the full list.
+BitChord for iOS is licensed under the [GNU General Public License v3.0](LICENSE). It is a port of BitChord for Android, which is GPL-3.0, so the port carries the same license. Version-alignment code retains attribution to Orchard; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the full list.

@@ -151,13 +151,6 @@ public enum DirectSourceStream: String, Codable, Hashable, Sendable, CaseIterabl
     case always = "ALWAYS"
 }
 
-/// CPU budget for Automix's background analysis (not its audible mix algorithm).
-public enum AutomixPerformanceMode: String, Codable, Hashable, Sendable, CaseIterable {
-    case efficient = "EFFICIENT"
-    case balanced = "BALANCED"
-    case performance = "PERFORMANCE"
-}
-
 /// Ordering for the Downloads and imported-music libraries.
 public enum LocalMusicSort: String, Codable, Hashable, Sendable, CaseIterable {
     case titleAsc = "TITLE_ASC"
@@ -205,45 +198,4 @@ public enum RepeatMode: Int, Codable, Hashable, Sendable, CaseIterable {
     case off = 0
     case one = 1
     case all = 2
-}
-
-/// Where one track stands in Automix's analysis.
-///
-/// The no-result states are kept apart because they call for different reactions: `waiting`
-/// resolves once bytes arrive, `analysing` in a few seconds, `failed` never.
-public enum TrackAnalysisState: String, Codable, Hashable, Sendable, CaseIterable {
-    /// Nothing in flight and no result, usually waiting on bytes.
-    case waiting = "WAITING"
-    /// Decode and inference running now.
-    case analysing = "ANALYSING"
-    /// Measured, with a tempo the planner can use.
-    case analysed = "ANALYSED"
-    /// Measured off the track's opening, with the whole-track pass running to replace the numbers.
-    case refining = "REFINING"
-    /// Tried and came back with nothing usable; nothing further will happen on its own.
-    case failed = "FAILED"
-}
-
-/// Both sides of the next transition, for stats for nerds. A transition needs *both* tracks
-/// measured before it can beat-match, so reporting them separately explains a plain crossfade.
-public struct SmartAnalysis: Codable, Hashable, Sendable {
-    public var current: TrackAnalysisState
-    public var next: TrackAnalysisState
-
-    public init(current: TrackAnalysisState = .waiting, next: TrackAnalysisState = .waiting) {
-        self.current = current
-        self.next = next
-    }
-}
-
-/// A span of the playing track, in fractions of its duration, that the next transition is planned
-/// to occupy.
-public struct TransitionWindow: Codable, Hashable, Sendable {
-    public var start: Double
-    public var end: Double
-
-    public init(start: Double, end: Double) {
-        self.start = start
-        self.end = end
-    }
 }

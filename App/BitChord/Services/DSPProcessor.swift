@@ -114,7 +114,7 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     let chain: DSPChain
     private let facts: StreamFactsBook
     /// Settings as last applied, read on the main actor to answer ``altersSignal(for:loudnessDb:)``.
-    private let state = OSAllocatedUnfairLock(initialState: (settings: AudioDSPSettings(), automix: false))
+    private let state = OSAllocatedUnfairLock(initialState: AudioDSPSettings())
 
     init(chain: DSPChain = DSPChain(), facts: StreamFactsBook) {
         self.chain = chain
@@ -122,8 +122,8 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     }
 
     /// Any thread. Pushes the listener's settings onto the chain.
-    func apply(_ settings: AudioDSPSettings, automix: Bool) {
-        state.withLock { $0 = (settings, automix) }
+    func apply(_ settings: AudioDSPSettings) {
+        state.withLock { $0 = settings }
         chain.apply(settings)
     }
 
@@ -174,15 +174,15 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     }
 
     /// Whether the chain would change `item`'s samples: EQ, widening, a normalization gain other
-    /// than 0 dB, or Automix (whose transition filter may ride the item). A lossless item for which
-    /// this is false plays with no tap, so the pipeline dialog can honestly say "unaltered".
+    /// than 0 dB. A lossless item for which this is false plays with no tap, so the pipeline
+    /// dialog can honestly say "unaltered".
     func altersSignal(for item: PlayableItem, loudnessDb: Double?) -> Bool {
-        let (settings, automix) = state.withLock { $0 }
-        return Self.alters(settings: settings, automix: automix, loudnessDb: loudnessDb ?? facts.loudness(for: item))
+        let settings = state.withLock { $0 }
+        return Self.alters(settings: settings, loudnessDb: loudnessDb ?? facts.loudness(for: item))
     }
 
-    static func alters(settings: AudioDSPSettings, automix: Bool, loudnessDb: Double?) -> Bool {
-        if settings.equalizer.isEnabled || settings.spatialAudio || automix { return true }
+    static func alters(settings: AudioDSPSettings, loudnessDb: Double?) -> Bool {
+        if settings.equalizer.isEnabled || settings.spatialAudio { return true }
         let readout = LoudnessNormalizer.readout(enabled: settings.loudnessNormalization, loudnessDb: loudnessDb)
         if let gain = readout.gainDb, gain != 0 { return true }
         return false
@@ -192,7 +192,7 @@ final class AudioDSPProcessor: PlaybackAudioProcessor, @unchecked Sendable {
     /// would apply, and the figure it came from. Nil when normalization is off or the track's
     /// figure isn't known — the same test ``altersSignal(for:loudnessDb:)`` makes.
     func loudnessReadout(for item: PlayableItem, loudnessDb: Double?) -> LoudnessReadout? {
-        let (settings, _) = state.withLock { $0 }
+        let settings = state.withLock { $0 }
         guard settings.loudnessNormalization else { return nil }
         let readout = LoudnessNormalizer.readout(enabled: true, loudnessDb: loudnessDb ?? facts.loudness(for: item))
         return readout.isActive ? readout : nil

@@ -100,8 +100,8 @@ final class PlaybackSourceFactory {
     private var renditions: [String: (tag: String, stream: ResolvedStream?)] = [:]
     /// The URL each upgrade slot (`<id>#hifi`) was last emptied for and filled from this session.
     private var upgradeSlotOrigins: [AudioCacheKey: URL] = [:]
-    /// The cache key each video id's playing copy was last opened under, for Automix's
-    /// `cacheKey(of:)`. Written from the asset factories, read from the analyzer's queue.
+    /// The cache key each video id's playing copy was last opened under, for version alignment's
+    /// `cacheKey(of:)`. Written from the asset factories, read by the version aligner.
     let playingKeys = PlayingCacheKeys()
     /// The streams read-ahead's source race found for the tracks ahead (Direct source stream's
     /// Queue only), played by the track each was found for.

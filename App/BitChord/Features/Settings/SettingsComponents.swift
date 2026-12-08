@@ -4,7 +4,7 @@ import UIKit
 
 // Ports the building blocks at the foot of ui/screens/SettingsSheet.kt (SettingsGroup, SettingsRow,
 // SettingsSubRow, SliderRow, Badge, Chevron, SegmentedControl, DestructiveRow) and the three
-// picker sheets (QualitySheet, DownloadQualitySheet, AutomixPerformanceSheet, PresetSheet).
+// picker sheets (QualitySheet, DownloadQualitySheet, PresetSheet, AppLanguagePicker).
 //
 // Android drew iOS's inset grouped list by hand: "inset cards of rows, a leading glyph per row,
 // the current value on the right, and a plain-language footer". On iOS that is `List` with the

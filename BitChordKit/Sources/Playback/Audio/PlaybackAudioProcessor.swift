@@ -102,8 +102,7 @@ public protocol PlaybackAudioProcessor: AnyObject, Sendable {
     /// Render thread. The item stopped rendering on this deck.
     func reset()
     /// Main actor. Whether the chain would change `item`'s samples at all as things stand: EQ,
-    /// widening, a normalization gain other than 0 dB, or a transition filter an Automix plan may
-    /// ride. Asked when an item is built and again after
+    /// widening, a normalization gain other than 0 dB. Asked when an item is built and again after
     /// ``AudioPlayerEngine/audioProcessingDidChange()``. A lossless item the chain would leave alone
     /// plays with no tap at all, so the pipeline can honestly report it bit-transparent. The default
     /// is true: when in doubt, process.

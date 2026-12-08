@@ -14,7 +14,7 @@ import PackageDescription
 //   AudioCache        playback/{AudioCache,ChunkedDataSource,DynamicLruCacheEvictor}.kt
 //   PlaybackPolicy    playback/{QualityUpgrade,StreamChoice,StreamContainer,PlaybackFallback,OriginalVersion,AudioOutputStatus,AudioRouting}.kt, data/NerdStats.kt
 //   Playback          playback/{PlaybackService,PlayerConnection,CrossfadeController,SleepTimer,...}.kt (AVPlayer engine)
-//   Automix           playback/smart/*, native/analyzer/* (C++ in AutomixAnalyzer)
+//   VersionAlignment  playback/version-alignment/* (decoder, energy-envelope cross-correlation)
 //   Lyrics            data/lyrics/*
 //   Downloads         download/*
 //   Sources           data/sources/*, data/jiosaavn/*
@@ -38,7 +38,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("AudioCache", [core, "StreamResolution", perception]),
     ("PlaybackPolicy", [core, perception]),
     ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy", perception]),
-    ("Automix", [core, "AudioDSP", "AutomixAnalyzer"]),
+    ("VersionAlignment", [core]),
     ("Lyrics", [core, perception]),
     ("Downloads", [core, perception]),
     ("Sources", [core, perception]),
@@ -80,14 +80,6 @@ let package = Package(
     targets: modules.map { module in
         .target(name: module.name, dependencies: module.dependencies)
     } + [
-        // The Automix native analyzer (native/analyzer/*.cpp, C++17, AGPLv3) behind a
-        // plain C header, so Swift imports it without C++ interop on any dependent.
-        // Always optimized, as the Android CMake build does: at -O0 every std::complex
-        // multiply is an out-of-line call and one track's analysis takes ten times longer.
-        // Never -ffast-math: the analyzer is tuned against exact IEEE behaviour.
-        .target(name: "AutomixAnalyzer", cxxSettings: [.unsafeFlags(["-O3"])]),
-        // Shared test helpers (URLProtocol stubs, in-memory stores, fixture loading).
-        // Only test targets depend on it; it never ships in the app.
         .target(name: "BitChordTestSupport", dependencies: [core]),
     ] + modules.map { module in
         let extra = extraTestDependencies[module.name] ?? []

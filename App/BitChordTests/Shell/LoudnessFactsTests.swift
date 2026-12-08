@@ -16,7 +16,7 @@ final class LoudnessFactsTests: XCTestCase {
         let processor = AudioDSPProcessor(facts: facts)
         var settings = AudioDSPSettings()
         settings.loudnessNormalization = true
-        processor.apply(settings, automix: false)
+        processor.apply(settings)
         return processor
     }
 

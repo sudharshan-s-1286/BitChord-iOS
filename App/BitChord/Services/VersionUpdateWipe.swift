@@ -31,13 +31,12 @@ enum AppBuild {
 enum VersionUpdateWipe {
     /// Every cache a format or key change between builds could invalidate. Android clears its audio
     /// cache and Coil's memory and disk caches. Here that's the audio cache (in Application Support,
-    /// out of iOS's reach, as Android's is in `noBackupFilesDir`) with Automix's links into it, and
+    /// out of iOS's reach, as Android's is in `noBackupFilesDir`) with version-alignment links into it, and
     /// the artwork cache, whose memory half is still empty this early. The Canvas clips and the
     /// remote covers go too. All but the audio cache are under `Library/Caches`.
     ///
-    /// Never listed: Downloads and the Automix analysis store (Application Support too: the
-    /// listener's files, and a store that versions its own schema), the lyrics translation cache (it
-    /// versions itself too), and settings.
+    /// Never listed: Downloads (Application Support too: the listener's files), the lyrics
+    /// translation cache (it versions itself too), and settings.
     static var cacheDirectories: [URL] {
         [
             AudioStreamCache.Configuration.standard().directory,

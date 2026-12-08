@@ -19,7 +19,7 @@ import StreamResolution
 /// and zeroing it would break that file instead. Only header fields change; no sample data does.
 ///
 /// The fix is written into the cached copy, so every later reader (the player, a replay offline,
-/// Automix's decoder) sees the patched header. Files served straight from the device get the same
+/// a separate decoder) sees the patched header. Files served straight from the device get the same
 /// fix on the way out; the file itself isn't changed.
 enum FragmentedMP4Durations {
     /// How much of the opening is held back looking for the `moov` before giving up on it. A

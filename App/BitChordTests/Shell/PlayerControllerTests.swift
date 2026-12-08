@@ -249,12 +249,10 @@ final class SignalPathWiringTests: XCTestCase {
     func testTheProcessorOnlyAltersWhatItWouldChange() {
         var dsp = AudioDSPSettings()
         dsp.loudnessNormalization = true
-        XCTAssertFalse(AudioDSPProcessor.alters(settings: dsp, automix: false, loudnessDb: nil), "no figure, no gain")
-        XCTAssertFalse(AudioDSPProcessor.alters(settings: dsp, automix: false, loudnessDb: 0), "0 dB gain leaves samples alone")
-        XCTAssertTrue(AudioDSPProcessor.alters(settings: dsp, automix: false, loudnessDb: 6))
-        XCTAssertTrue(AudioDSPProcessor.alters(settings: AudioDSPSettings(spatialAudio: true, loudnessNormalization: false), automix: false, loudnessDb: nil))
-        XCTAssertTrue(AudioDSPProcessor.alters(settings: AudioDSPSettings(loudnessNormalization: false), automix: true, loudnessDb: nil),
-                      "Automix may ride the transition filter")
+        XCTAssertFalse(AudioDSPProcessor.alters(settings: dsp, loudnessDb: nil), "no figure, no gain")
+        XCTAssertFalse(AudioDSPProcessor.alters(settings: dsp, loudnessDb: 0), "0 dB gain leaves samples alone")
+        XCTAssertTrue(AudioDSPProcessor.alters(settings: dsp, loudnessDb: 6))
+        XCTAssertTrue(AudioDSPProcessor.alters(settings: AudioDSPSettings(spatialAudio: true, loudnessNormalization: false), loudnessDb: nil))
     }
 }
 

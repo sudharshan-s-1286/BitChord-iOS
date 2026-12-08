@@ -1,8 +1,8 @@
 import XCTest
 @testable import AudioDSP
 
-/// The Automix transition filter as a crossfade drives it: set, swept, parked.
-final class TransitionFilterAutomationTests: XCTestCase {
+/// The transition filter as a crossfade drives it: set, swept, parked.
+final class TransitionFilterProcessorTests: XCTestCase {
 
     private let sampleRate = 44_100.0
 

@@ -23,9 +23,6 @@ struct PlayerThinSlider: View {
     /// A travelling sheen across the whole bar while a version switch fetches and measures the
     /// other cut: a wait with no fraction to draw, shown on the bar itself rather than beside it.
     var loading = false
-    /// The span, as fractions of the track, the next Automix transition is planned to occupy —
-    /// drawn as a brighter stretch of the unplayed bar.
-    var transitionWindow: ClosedRange<Double>?
     var idleHeight: CGFloat = 7
     var activeHeight: CGFloat = 12
 
@@ -41,13 +38,6 @@ struct PlayerThinSlider: View {
                 let height = dragging ? activeHeight : idleHeight
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.26))
-                    if let window = transitionWindow, window.upperBound > window.lowerBound {
-                        let from = width * min(max(window.lowerBound, 0), 1)
-                        let to = width * min(max(window.upperBound, 0), 1)
-                        Capsule().fill(Color.white.opacity(0.5))
-                            .frame(width: max(to - from, 0))
-                            .offset(x: from)
-                    }
                     let filled = width * min(max(value, 0), 1)
                     if filled > 0 && !loading {
                         Capsule().fill(Color.white.opacity(0.92))
@@ -131,7 +121,6 @@ struct PlayerScrubberView: View {
             let duration = max(player.duration, 0)
             let shown = scrub.shown(position: player.position, duration: duration)
             let labels: (elapsed: String, remaining: String) = PlayerTime.labels(fraction: shown, duration: duration)
-            let window: ClosedRange<Double>? = scrub.scrubbing ? nil : player.engine.transitionWindow.map { $0.start...$0.end }
             VStack(spacing: 0) {
                 PlayerThinSlider(
                     value: shown,
@@ -144,8 +133,7 @@ struct PlayerScrubberView: View {
                         player.seek(to: fraction * max(player.duration, 0))
                     },
                     onCancel: { scrub.cancel() },
-                    loading: loading,
-                    transitionWindow: window
+                    loading: loading
                 )
                 timeLabels(labels, duration: duration, badge: badge)
             }

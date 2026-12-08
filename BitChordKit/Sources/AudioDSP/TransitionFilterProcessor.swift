@@ -1,8 +1,7 @@
 import Foundation
 
-/// The filter a track rides through an Automix transition: a low-pass that can
-/// close over the outgoing track, and a high-pass that can lift the low end out
-/// of one side of a blend.
+/// The transition filter: a low-pass that can close over the outgoing track, and a high-pass that
+/// can lift the low end out of one side of a blend.
 ///
 /// ## The filter
 ///

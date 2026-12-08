@@ -14,15 +14,15 @@ Deployment target: iOS 16.0, arm64
 |------|--------|
 | Deployment target | `IPHONEOS_DEPLOYMENT_TARGET = 16.0` everywhere; `Package.swift` uses `.iOS(.v16)` |
 | Observation | `@Observable` → `@Perceptible`, `@ObservationIgnored` → `@PerceptionIgnored`, `@Bindable` → `Perception.Bindable`, `withObservationTracking` → `withPerceptionTracking`, view bodies wrapped in `WithPerceptionTracking` (`swift-perception`) |
-| iOS 17-only APIs | `onGeometryChange`, two-parameter `onChange`, `onChange(of:initial:)`, `ContentUnavailableView`, `.spring(duration:)`, symbol effects, `contentMargins`, `scrollBounceBehavior(.basedOnSize)`, `safeAreaPadding`, `Button(intent:)`, `AppShortcutsProvider` — all guarded or shimmed |
+| iOS 17-only APIs | `onGeometryChange`, two-parameter `onChange`, `onChange(of:initial:)`, `animation(_:body:)`, `ContentUnavailableView`, `.spring(duration:)`, symbol effects, `contentMargins`, `scrollBounceBehavior(.basedOnSize)`, `safeAreaPadding`, `listSectionSpacing`, `coordinateSpace(.named(_:))`, `UnitCurve`, `withAnimation(_:completionCriteria:_:completion:)`, `AVURLAssetOverrideMIMETypeKey`, `Button(intent:)`, `AppShortcutsProvider` — all guarded, shimmed, or replaced |
 | Identifiers | Permanent `app.personal.bitchord.*` IDs and app group; the workflow no longer rewrites them |
-| ONNX Runtime | Removed entirely: no binary target, bindings, models, sessions, spectrogram front ends, package pin, workflow or test plan. Automix analysis is DSP-only (see §4) |
+| Extra analysis runtime | None. No binary target, bindings, models, sessions, spectrogram front ends, package pin, workflow or test plan |
 | App icon | Xcode 16 cannot read the Icon Composer `.icon` bundles, so `scripts/render-appicons.py` renders them into legacy `AppIcon` + four alternate `.appiconset`s (13 opaque sizes each) |
-| CI | `.github/workflows/ios16-build.yml` builds and validates both unsigned IPAs; a second job runs the Automix DSP/fallback tests on a simulator |
+| CI | `.github/workflows/ios16-build.yml` builds and validates both unsigned IPAs only |
 | Packaging | `scripts/make-ipa.sh` ad-hoc signs the bundle and can strip the extensions and/or the app-group entitlement; `scripts/verify-ipa.sh` asserts what a given IPA should contain |
 
-No screens, features, or the Automix mix algorithm were removed or redesigned. The UI is the
-Android BitChord design as ported, adapted for a 4.7-inch 16:9 screen.
+No unrelated screens or features were removed or redesigned. The UI is the Android BitChord
+design as ported, adapted for a 4.7-inch 16:9 screen.
 
 ---
 
@@ -44,15 +44,23 @@ or the view will not re-render. That is why every view body is wrapped.
 | iOS 17+ API | iOS 16 behaviour |
 |---|---|
 | `onGeometryChange(for:of:)` | `GeometryReader` in a `.background`, reporting through `onAppear`/`onChange` |
-| `onChange(of:) { old, new in }` | single-parameter closure |
-| `onChange(of:initial:)` | `onAppear` + `onChange` pair |
+| `onChange(of:) { old, new in }` and `onChange(of:initial:)` | single-parameter or explicit `_ in` closure on the iOS 16 overload; `initial` becomes an `onAppear` + `onChange` pair |
+| `animation(_:body:)` | `animation(_:value:)` attached to the two values it scoped |
 | `ContentUnavailableView` | `UnavailableContent` in `StateViews.swift` |
-| `.spring(duration:)` | `.spring(response:dampingFraction:)` |
+| `.spring(duration:)`, `.snappy`, `.smooth` | `.spring(response:dampingFraction:)` / `.easeInOut` via `snappyCompat`/`smoothCompat` |
 | `symbolEffect(.variableColor.iterative)` | static icon on iOS 16 |
 | `contentTransition(.symbolEffect(.replace))` | `.opacity` transition on iOS 16 |
 | `contentMargins(_:_:for:)` | padding on iOS 16 |
 | `scrollBounceBehavior(.basedOnSize)` | no-op on iOS 16.0–16.3 |
 | `safeAreaPadding(_:)` | padding on iOS 16.0–16.3 |
+| `listSectionSpacing(_:)` | inset-grouped default spacing on iOS 16 |
+| `coordinateSpace(.named(_:))` | `coordinateSpace(name:)` |
+| `UnitCurve` | `CubicBezierEasing` (bisection evaluation of the same cubic) |
+| `withAnimation(_:completionCriteria:_:completion:)` | the same animation plus a main-actor delay for the completion |
+| `AVURLAssetOverrideMIMETypeKey` | omitted on iOS 16; AVPlayer uses the container's `Content-Type` |
+| `presentationBackground` / `presentationCornerRadius` / `presentationCompactAdaptation` | applied from iOS 16.4, ignored on 16.0–16.3 |
+| `containerRelativeFrame(.horizontal)` | `GeometryReader` width fraction |
+| `sensoryFeedback(_:trigger:)` | no-op on iOS 16 |
 | `Button(intent:)` in widgets | buttons are non-interactive on iOS 16; tapping opens the app |
 | `AppShortcutsProvider` | available from iOS 16.4 |
 | `MeshGradient` backdrop | guarded `#available(iOS 18.0, *)`; falls back to the texture backdrop |
@@ -68,20 +76,15 @@ or the view will not re-render. That is why every view body is wrapped.
 
 ---
 
-## 4. Automix analysis without ONNX
+## 4. Version alignment
 
-The ONNX Runtime path was removed. Automix now analyses tracks with the C++ DSP analyzer only:
-
-- tempo and a beat grid from autocorrelation, downbeats, phrase boundaries
-- key and key confidence
-- vocal likelihood and a per-sample vocal-activity heuristic
-- energy and low-band curves, audible start, content end, intro/outro, mix-in/mix-out anchors
-
-No model file, session, spectrogram front end or inference call is compiled or shipped. A track
-that yields no usable tempo is recorded as unanalysed; the transition policy then uses the lower
-rungs of its ladder (beat-quantised anchors where the DSP grid supports it, otherwise a plain
-equal-power crossfade). Playback never blocks waiting for analysis and never displays a fabricated
-model result.
+Song/music-video version switching retains its original version-alignment path. The neutral
+`VersionAlignment` module reads a short opening from each cut, downmixes to mono, builds an RMS
+energy envelope, cross-correlates the two envelopes to find the shift, and caches both directions
+of a measured pair. Sources are a readable local file, a complete or partial cached rendition, or
+a bounded remote fetch. No extra model runtime, spectrogram inference, transition planning, or
+smart-mixing analysis is involved. A switch still falls back to no measured offset when the audio
+cannot be read or no correlation is sufficiently reliable.
 
 ---
 
@@ -110,13 +113,6 @@ The runner is `macos-15` with Xcode 16.4. No Apple signing credentials are used 
    --deep --strict`, and app-group presence/absence as expected.
 8. Uploads both IPAs as artifacts (30 days).
 
-**`automix-analysis` – Automix DSP analysis tests (iOS simulator)**
-
-Builds and runs the `AutomixAnalysis` test plan on a simulator. It asserts that analysis without a
-model runtime still produces a usable DSP estimate, that a head-only pass remains provisional until
-the whole-track pass supersedes it, and that silence is recorded as no result rather than a
-fabricated one. The job fails if the named cases did not execute and pass.
-
 ---
 
 ## 6. Downloading the IPAs
@@ -138,7 +134,7 @@ Apple Devices app for drivers, and the iPhone 8 on iOS 16.7.x connected over USB
 | IPA | Use when |
 |---|---|
 | `BitChord-1.0.2-9.ipa` (full) | Your signing account supports App Groups (paid developer account, or a Sideloadly-managed team that can provision them). Widget and Share extension work. |
-| `BitChord-noext-1.0.2-9.ipa` | Free personal team. Free provisioning cannot carry an app group, so this build ships without it and without the extensions. Playback, lyrics, downloads, Automix and every main-app screen are intact. |
+| `BitChord-noext-1.0.2-9.ipa` | Free personal team. Free provisioning cannot carry an app group, so this build ships without it and without the extensions. Playback, lyrics, downloads, version switching, and every main-app screen are intact. |
 
 ### Steps
 
@@ -172,7 +168,7 @@ Reinstall every ~6 days to avoid the "Unable to verify app" state.
 
 **Package resolution fails** – re-run the workflow; check network access to GitHub and that
 `BitChordKit/Package.swift` / `Package.resolved` name the expected `swift-perception` and `AMSMB2`
-pins. There is no ONNX binary to fetch.
+pins. There is no extra analysis binary to fetch.
 
 **`IPHONEOS_DEPLOYMENT_TARGET mismatch`** – `grep IPHONEOS_DEPLOYMENT_TARGET
 App/BitChord.xcodeproj/project.pbxproj` must show 16.0 only.
@@ -188,9 +184,9 @@ full IPA (app group); use the no-ext IPA.
 **App crashes on launch** – capture the crash log. The likely cause is a remaining iOS 17-only
 API or a missing Observation re-render; both are fixed in this branch, so report the log.
 
-**Automix unavailable** – Automix degrades gracefully: the DSP estimate is the only analysis path,
-and playback continues with a plain crossfade when the evidence does not support more. If the
-`automix-analysis` job is green, the DSP/fallback path works on the simulator.
+**Crossfade unavailable** — check that crossfade seconds are non-zero, Listen Together is not
+suspended, and a next track is queued. The remaining transition is the original equal-power
+crossfade; no separate analysis service is required.
 
 ---
 
@@ -200,7 +196,6 @@ Verified in CI (see the workflow run for the exact commit):
 
 - Package resolution for `swift-perception` and `AMSMB2` only.
 - arm64 Release compilation of the app, widget and Share extension.
-- Automix DSP analysis and fallback tests on an iOS simulator.
 - Both IPAs: structure, bundle IDs, `MinimumOSVersion 16.0`, arm64, ad-hoc signature, and the
   expected app-group presence/absence.
 

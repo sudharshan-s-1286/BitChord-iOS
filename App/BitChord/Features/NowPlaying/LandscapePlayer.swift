@@ -186,7 +186,6 @@ struct LandscapePlayer: View {
                     if settings.showNerdStats && !model.panes.panelOpen {
                         PlayerNerdStatsOverlay(
                             statsLine: PlayerNerdStatsText.line(PlayerQuality.snapshot(player: player)),
-                            automixLine: PlayerNerdStatsText.automixLine(smartFadeEnabled: settings.smartFadeEnabled, inParty: model.party.inParty, song: song),
                             lockArt: app.currentCanvas.diagnostic
                         )
                         .frame(width: rect.width, height: rect.height, alignment: .bottom)

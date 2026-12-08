@@ -32,9 +32,9 @@ struct AudioCacheSpan: Hashable, Sendable {
 /// Android reference device with a full cache: 48 of 170 spans still began at byte 0 — most tracks
 /// were sitting on disk almost complete, with their openings gone.
 ///
-/// That is invisible for playback, which re-fetches whatever it needs. It is fatal for Automix,
-/// whose analyzer can only decode from the start of a container: a track holding 95% of itself but
-/// nothing at byte 0 reads as entirely uncached. Worse, with the cache at its ceiling a track
+/// That is invisible for playback, which re-fetches whatever it needs. It is fatal for version
+/// alignment, whose decoder can only decode from the start of a container: a track holding 95% of
+/// itself but nothing at byte 0 reads as entirely uncached. Worse, with the cache at its ceiling a track
 /// downloading its own tail could evict its own head while still playing.
 ///
 /// So head spans are held back from eviction, up to `headBudgetBytes` in total. The budget

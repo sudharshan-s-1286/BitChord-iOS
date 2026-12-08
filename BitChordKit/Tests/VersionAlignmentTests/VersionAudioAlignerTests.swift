@@ -1,5 +1,5 @@
 import XCTest
-@testable import Automix
+@testable import VersionAlignment
 
 /// Switching between a song and its music video: measuring the offset between the two cuts so the
 /// switch carries on from about the same spot.
@@ -109,15 +109,15 @@ final class VersionAudioAlignerTests: XCTestCase {
         let aligner = VersionAudioAligner(renditions: provider)
 
         provider.set([
-            AutomixRendition(key: "v", contentLength: 0, cachedPrefix: 500_000, fileURL: file("v")),
-            AutomixRendition(key: "v#alt", contentLength: 0, cachedPrefix: 3_000_000, fileURL: file("alt")),
-            AutomixRendition(key: "v#hifi", contentLength: 0, cachedPrefix: 900_000, fileURL: file("hifi")),
+            VersionRendition(key: "v", contentLength: 0, cachedPrefix: 500_000, fileURL: file("v")),
+            VersionRendition(key: "v#alt", contentLength: 0, cachedPrefix: 3_000_000, fileURL: file("alt")),
+            VersionRendition(key: "v#hifi", contentLength: 0, cachedPrefix: 900_000, fileURL: file("hifi")),
         ], for: "v")
         XCTAssertEqual(aligner.audioURL(for: VersionAlignmentTrack(videoId: "v")), file("hifi"), "enough same-source bytes win")
 
         provider.set([
-            AutomixRendition(key: "v", contentLength: 0, cachedPrefix: 100_000, fileURL: file("v")),
-            AutomixRendition(key: "v#alt", contentLength: 0, cachedPrefix: 3_000_000, fileURL: file("alt")),
+            VersionRendition(key: "v", contentLength: 0, cachedPrefix: 100_000, fileURL: file("v")),
+            VersionRendition(key: "v#alt", contentLength: 0, cachedPrefix: 3_000_000, fileURL: file("alt")),
         ], for: "v")
         XCTAssertEqual(aligner.audioURL(for: VersionAlignmentTrack(videoId: "v")), file("alt"), "a stub loses to a real opening")
 

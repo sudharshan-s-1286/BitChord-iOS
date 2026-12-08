@@ -63,8 +63,8 @@ public struct Song: Codable, Hashable, Sendable, Identifiable {
     /// A music-video upload rather than the catalogue track.
     public var isVideo: Bool
     /// True for a video upload and for its manually selected catalogue match. The latter stays
-    /// video-origin so playback policies such as Automix don't mistake a converted video for a
-    /// normal music track. Defaults to ``isVideo``.
+    /// video-origin so playback policies don't mistake a converted video for a normal music track.
+    /// Defaults to ``isVideo``.
     public var isVideoOrigin: Bool
     /// This track's identity *within one playlist*, which is not its ``videoId``: the same song
     /// added twice is two entries with two set-video-ids, and removing one of them is only

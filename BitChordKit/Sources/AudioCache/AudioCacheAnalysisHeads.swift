@@ -4,9 +4,9 @@ import BitChordCore
 // Ports AudioCache.requestAnalysisHead / awaitAnalysisHead / alignmentHeadComplete /
 // alignmentPrefixBytes / analysisHeadSize / clearPartialHead.
 
-/// Gets a track's opening onto disk for Automix, and says when there is enough of it.
+/// Gets a track's opening onto disk for version alignment, and says when there is enough of it.
 ///
-/// ## Why the analyzer has to ask for this
+/// ## Why the caller has to ask for this
 ///
 /// Nothing else fetches a track's opening early enough. Read-ahead writes no bytes for a track
 /// whose substitution isn't pinned, and a quality upgrade fetches its rendition from the swap point

@@ -15,11 +15,7 @@ A licence is given only where a licence file or a licence statement was found. W
 ### Orchard
 
 - Project: [Orchard](https://github.com/SFG5453/Orchard) by SFG545, ported to BitChord for Android and from there to iOS.
-- Licence: AGPL-3.0-or-later, as stated in each file's header. The full text is in [LICENSES/AGPL-3.0.txt](LICENSES/AGPL-3.0.txt). The headers state that these files are combined into BitChord, a GPL-3.0-or-later work, under section 13 of the AGPL-3.0, and that each file remains governed by the AGPL-3.0.
-- Files: every file whose header says "Orchard's original source is licensed under the GNU Affero General Public License". There are 11:
-  - `BitChordKit/Sources/AutomixAnalyzer/` (7 files): `automix_analyzer_bridge.cpp`, `include/AutomixAnalyzer.h`, and `analyzer/audio_analysis.cpp`, `audio_analysis.h`, `resampler.cpp`, `resampler.h`, `tempo_analysis.cpp`.
-  - `BitChordKit/Sources/Automix/`: `NativeAnalyzer.swift`, `TrackAnalysis.swift`, `TransitionPlanner.swift`, `TransitionPolicy.swift`.
-- Also credited: `AutomixAudioDecoder.swift` and `TrackAnalyzer.swift` in `BitChordKit/Sources/Automix/` say they are modelled on Orchard's `AudioDecoder` and `TrackAnalyzer`. Their headers license them under GPL-3.0-or-later.
+- Attribution: `BitChordKit/Sources/VersionAlignment/VersionAudioDecoder.swift` says it is modeled on Orchard's `AudioDecoder`. The file itself carries a GPL-3.0-or-later header for the BitChord adaptation; No other Orchard source remains in this repository.
 
 ## Swift package dependencies
 

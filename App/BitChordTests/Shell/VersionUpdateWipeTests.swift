@@ -1,5 +1,4 @@
 import AudioCache
-import Automix
 import BitChordCore
 import Downloads
 import XCTest
@@ -73,9 +72,9 @@ final class VersionUpdateWipeTests: XCTestCase {
     }
 
     /// The live list is the audio cache, where it lives now (Application Support, out of iOS's
-    /// reach), and caches inside Library/Caches. None of it holds Downloads or the Automix analysis
-    /// store, which must survive every update.
-    func testTheWipeNeverReachesDownloadsOrTheAnalysisStore() {
+    /// reach), and caches inside Library/Caches. None of it holds Downloads, which must survive
+    /// every update.
+    func testTheWipeNeverReachesDownloads() {
         func isInside(_ child: URL, _ parent: URL) -> Bool {
             let child = child.standardizedFileURL.pathComponents, parent = parent.standardizedFileURL.pathComponents
             return child.count > parent.count && Array(child.prefix(parent.count)) == parent
@@ -86,7 +85,7 @@ final class VersionUpdateWipeTests: XCTestCase {
         XCTAssertTrue(VersionUpdateWipe.cacheDirectories.contains(AudioStreamCache.legacyDirectory),
                       "and clears the old one a failed move left behind")
         XCTAssertFalse(isInside(audio, caches), "the audio cache is out of Caches, which iOS purges")
-        let userData = [DownloadStore.applicationSupport().root, AutomixAnalysisStore.defaultDirectory]
+        let userData = [DownloadStore.applicationSupport().root]
         for directory in VersionUpdateWipe.cacheDirectories {
             XCTAssertTrue(directory == audio || isInside(directory, caches), "\(directory.path) is not a cache under \(caches.path)")
             for kept in userData {

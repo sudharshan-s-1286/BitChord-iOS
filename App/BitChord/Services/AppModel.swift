@@ -1,6 +1,5 @@
 import AudioCache
 import AudioDSP
-import Automix
 import AVFoundation
 import BitChordCore
 import Canvas
@@ -8,6 +7,7 @@ import Downloads
 import Foundation
 import InnerTube
 import Integrations
+import VersionAlignment
 import ListenTogether
 import Lyrics
 import MediaPlayer
@@ -199,19 +199,14 @@ final class AppModel {
     /// from its state by themselves.
     @PerceptionIgnored private(set) lazy var listenTogether = ListenTogetherSession(client: party, sync: partySync, player: player)
 
-    // MARK: Automix, versions, upgrades
+    // MARK: Versions, upgrades
 
-    /// The playback cache's renditions as files Automix can decode (nil without a cache).
-    @PerceptionIgnored let automixRenditions: AudioCacheRenditions?
-    /// Automix's planner behind the engine's transitions (the engine holds it weakly).
-    @PerceptionIgnored let automix: AutomixTransitionPlanner
+    /// The playback cache's renditions as files the version aligner can decode (nil without a cache).
+    @PerceptionIgnored let renditions: AudioCacheRenditions?
     /// Song ↔ music video alignment behind ``PlayerController/switchVersion()``.
     @PerceptionIgnored let versionAlignment: VersionAlignmentService
     /// The second look for a better copy of a track that started below the request.
     @PerceptionIgnored let qualityUpgrades: QualityUpgradeController
-    /// Read off the main actor by the analyzer: whether it may measure, and how hard.
-    @PerceptionIgnored private let automixStopped: AtomicFlag
-    @PerceptionIgnored private let automixBudget: LockedValue<AutomixAnalysisBudget>
 
     /// Play-history pings, so plays show in the account's YouTube Music history.
     @PerceptionIgnored private(set) lazy var historyTracker: PlaybackHistoryTracker = {
@@ -321,7 +316,7 @@ final class AppModel {
         sources.quickCopy = { song, request in try await quickSources.prefetchSubstitute(TrackMatcher.targetOf(song), request: request) }
         offlineBackup = OfflineBackup(cache: audioCache, file: launch.integratesWithSystem && !launch.isUITest ? OfflineBackup.defaultFile : nil)
 
-        // Automix: the analyzer reads the cache's renditions; the planner answers the engine.
+        // Version alignment: the aligner reads the cache's renditions for both cuts' openings.
         let youTube = youTubeStreams
         let headSource: @Sendable (String) -> (any AudioRangeDataSource)? = { videoId in
             HTTPAudioSource(onRefused: { url, status in Task { await resolver.onPlaybackRefused(url: url, statusCode: status) } }) {
@@ -329,23 +324,8 @@ final class AppModel {
             }
         }
         let playingKeys = sources.playingKeys
-        let renditions = audioCache.map { cache in
-            AudioCacheRenditions(cache: cache, headSource: headSource, playingKey: { playingKeys.key(for: $0) })
-        }
-        automixRenditions = renditions
-        let stopped = AtomicFlag(false)
-        let budget = LockedValue(AutomixAnalysisBudget.balanced)
-        automixStopped = stopped
-        automixBudget = budget
-        let search = InnerTubeSongSearch(repository: repository)
-        automix = AutomixTransitionPlanner(isStopped: { stopped.value }) {
-            TrackAnalyzer(
-                renditions: renditions,
-                store: AutomixAnalysisStore(),
-                catalogMatcher: AutomixYouTubeMatcher(search: { try await search.searchSongs($0) }),
-                isStopped: { stopped.value },
-                budget: { budget.value }
-            )
+        renditions = audioCache.map { cache in
+            AudioCacheRenditions(cache: cache, playingKey: { playingKeys.key(for: $0) })
         }
 
         versionAlignment = VersionAlignmentService(
@@ -377,8 +357,6 @@ final class AppModel {
             try await self.repository.rate(videoId: videoId, status: status)
         }
         player.versionFinder = { [weak self] song in await self?.otherVersion(of: song) }
-        engine.transitionPlanner = automix
-        player.automix = automix
         player.qualityUpgrades = qualityUpgrades
         qualityUpgrades.follow(ceiling)
         let alignment = versionAlignment
@@ -449,16 +427,8 @@ final class AppModel {
             DiagnosticLog.shared.setEnabled(on, header: DiagnosticLog.launchHeader())
         })
 
-        // Automix measures nothing while it is off or a party is on (every device then moves
-        // through the plain transition together), and at the CPU budget the listener chose.
-        trackers.append(ChangeTracker.track({ [settings, player] in !settings.smartFadeEnabled || player.isInParty }) { [automixStopped] stopped in
-            automixStopped.value = stopped
-        })
         // Direct source stream stands aside during a party: every member starts where the host is.
         trackers.append(ChangeTracker.track({ [player] in player.isInParty }) { [qualityCeiling] inParty in qualityCeiling.setInParty(inParty) })
-        trackers.append(ChangeTracker.track({ [settings] in settings.automixPerformanceMode }) { [automixBudget] mode in
-            automixBudget.value = AutomixAnalysisBudget(mode)
-        })
         listenTogether.start()
         // What Replay already knows about each artist, and whether it may ask Last.fm for genres.
         let facts = replayFacts
@@ -628,19 +598,6 @@ final class AtomicFlag: @unchecked Sendable {
     init(_ value: Bool) { stored = value }
 
     var value: Bool {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
-    }
-}
-
-/// A value readable and writable from any thread.
-final class LockedValue<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
-
-    init(_ value: Value) { stored = value }
-
-    var value: Value {
         get { lock.withLock { stored } }
         set { lock.withLock { stored = newValue } }
     }

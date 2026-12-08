@@ -1,15 +1,16 @@
 import AudioCache
-import Automix
+import AudioCache
 import BitChordCore
 import Foundation
 import StreamResolution
+import VersionAlignment
 
 // Ports PlaybackService.kt's `prepareVersionAlignment` / `measureVersionAlignmentAsync`: before a
 // song ↔ music video switch, both cuts' openings are fetched and cross-correlated so the other cut
 // starts where the listener actually is.
 
 /// How far lining up two cuts of a recording has got, for stats for nerds ("Aligned: +6.5 s").
-/// The app's copy of Automix's `VersionAudioAligner.AlignmentStatus`, so views needn't import it.
+/// The app's copy of VersionAlignment's `VersionAudioAligner.AlignmentStatus`, so views needn't import it.
 struct VersionAlignmentStatus: Hashable {
     enum Phase: String, Hashable {
         case fetching, measuring, aligned, failed
@@ -88,7 +89,7 @@ final class VersionAlignmentService {
 
     /// The aligner the app uses: the cache's renditions, and StreamResolution's init-segment patch
     /// for a remote copy (AVFoundation reads YouTube's fragmented AAC at twice its length unpatched).
-    static func makeAligner(renditions: AutomixRenditionProvider?, session: URLSession) -> VersionAudioAligner {
+    static func makeAligner(renditions: VersionRenditionProvider?, session: URLSession) -> VersionAudioAligner {
         VersionAudioAligner(renditions: renditions, session: session, remoteHeadPatch: { data in
             _ = YouTubeMP4InitSegment.patchDurations(in: &data)
         })
@@ -139,7 +140,7 @@ final class VersionAlignmentService {
         if !sourceReady || !targetReady {
             // Measured anyway: the aligner reads the largest opening on disk, and a short one
             // still correlates better than not trying.
-            TrackLog.w("Automix", "version alignment head short on disk (source=\(sourceReady), target=\(targetReady)) for '\(source.title)'",
+            TrackLog.w("VersionAlignment", "version alignment head short on disk (source=\(sourceReady), target=\(targetReady)) for '\(source.title)'",
                        about: source.videoId)
         }
         aligner.publishPhase(token, phase: .measuring)

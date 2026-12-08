@@ -5,8 +5,8 @@ import Perception
 /// The playback engine: AVFoundation in place of the Android service's ExoPlayer pair.
 ///
 /// Plays one ``PlayableItem`` at a time on one of two `AVQueuePlayer` decks, preloading the item
-/// after it for a gapless advance, or loading it on the other deck for a crossfade or an Automix
-/// transition (``TransitionSpec``). Every item carries an `MTAudioProcessingTap` that runs the
+/// after it for a gapless advance, or loading it on the other deck for a crossfade
+/// (``TransitionSpec``). Every item carries an `MTAudioProcessingTap` that runs the
 /// app's DSP chain (``PlaybackAudioProcessor``) and a silence detector. The engine publishes Now
 /// Playing info, takes remote commands, manages the iOS audio session (interruptions, "headphones
 /// unplugged" pauses), executes the sleep timer, skips silence, retries failed streams through
@@ -93,13 +93,8 @@ public final class AudioPlayerEngine {
     /// until the item has opened. What the audio pipeline dialog reports.
     public internal(set) var signalPath: PlaybackSignalPath?
     public internal(set) var sleepTimer: SleepTimerState?
-    /// A crossfade or Automix transition (or the sleep timer's fade-out) is in flight.
+    /// A crossfade or a sleep timer's fade-out is in flight.
     public internal(set) var isTransitioning = false
-    /// The transition in flight does something a plain crossfade couldn't (see
-    /// ``TransitionSpec/isRealMix``); what the Android scrubber lit up for.
-    public internal(set) var isSmartMixInProgress = false
-    /// Where the planned Automix transition sits on the current track, when the planner lets it show.
-    public internal(set) var transitionWindow: TransitionWindow?
 
     var storedRate: Float = 1
     var storedCrossfade: TimeInterval = 0
@@ -111,9 +106,8 @@ public final class AudioPlayerEngine {
 
     // MARK: - Settings
 
-    /// Playback speed, 0.5×–2×, pitch preserved. Not applied to a deck mid-transition — an Automix
-    /// beatmatch stacks its stretch on top of it, and writing the raw value over that would drop the
-    /// incoming track back to its own tempo halfway through a blend — but applied as it finishes.
+    /// Playback speed, 0.5×–2×, pitch preserved. Not applied to a deck mid-transition; it takes
+    /// effect as the transition finishes.
     public var rate: Float {
         get { storedRate }
         set { applyRate(newValue) }
@@ -124,10 +118,6 @@ public final class AudioPlayerEngine {
         get { storedCrossfade }
         set { storedCrossfade = min(max(newValue, Self.crossfadeRange.lowerBound), Self.crossfadeRange.upperBound) }
     }
-
-    /// Let ``transitionPlanner`` time each transition. Independent of ``crossfadeDuration``, which it
-    /// only uses as the fallback length.
-    public var automixEnabled = false
 
     /// Skip silent intros, outros and gaps of a second or more.
     public var skipSilence: Bool {
@@ -174,7 +164,6 @@ public final class AudioPlayerEngine {
     }
 
     @PerceptionIgnored public weak var delegate: AudioPlayerEngineDelegate?
-    @PerceptionIgnored public weak var transitionPlanner: TransitionPlanning?
     /// Called when an item fails, to get a fresh source for it (see ``RecoveryReason``).
     @PerceptionIgnored public var sourceRecovery: PlaybackSourceRecovery?
     /// Told of every audio-session event after the engine has acted on it, so a host that follows
@@ -469,7 +458,7 @@ public final class AudioPlayerEngine {
         refreshUpcoming()
     }
 
-    /// Call when a DSP setting changes (EQ, widening, normalization, Automix): each loaded item is
+    /// Call when a DSP setting changes (EQ, widening, normalization): each loaded item is
     /// asked again whether it needs its tap, so a lossless track gains one the moment the EQ goes
     /// on and loses it again when the EQ goes off.
     public func audioProcessingDidChange() {

@@ -3,7 +3,7 @@ import BitChordCore
 import BitChordTestSupport
 @testable import AudioCache
 
-/// requestAnalysisHead / awaitAnalysisHead and the rendition queries Automix's analyzer reads the
+/// requestAnalysisHead / awaitAnalysisHead and the rendition queries version alignment reads the
 /// cache through.
 final class AnalysisHeadTests: XCTestCase {
     private let mb: Int64 = 1_024 * 1_024

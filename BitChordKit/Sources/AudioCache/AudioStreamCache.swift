@@ -539,7 +539,7 @@ public final class AudioStreamCache: Sendable {
 
     // MARK: Analysis head
 
-    /// Pulls `key`'s opening onto disk for Automix (sized once from the real length; see
+    /// Pulls `key`'s opening onto disk for version alignment (sized once from the real length; see
     /// ``AudioCacheAnalysisHeads``), falling back to `fallback` when the pinned copy won't come.
     public func requestAnalysisHead(
         for key: AudioCacheKey,
