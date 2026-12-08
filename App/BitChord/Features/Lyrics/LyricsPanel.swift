@@ -57,7 +57,7 @@ struct LyricsPanel: View {
                 }
             }
             .task(id: ownLookupKey) { loadOwnLookup() }
-            .onChange(of: translationKey) {
+            .onChange(of: translationKey) { _ in
                 translation.configure(
                     trackId: trackKey,
                     lines: session?.lines,
@@ -65,11 +65,11 @@ struct LyricsPanel: View {
                     appLanguageTag: LanguageBundle.override ?? LyricsTranslationTarget.appLanguageTag
                 )
             }
-            .onChange(of: runnable) { clock.isRunnable = runnable }
+            .onChange(of: runnable) { _ in clock.isRunnable = runnable }
             // The panel's own lines, and the player's sleeve, for the card: the pick indexes into these
             // and the sheet draws them, so a new track or a re-fetched verse starts the pick over rather
             // than leaving stale indices behind.
-            .onChange(of: shareKey) {
+            .onChange(of: shareKey) { _ in
                 share?.configure(song: player?.currentSong, trackKey: trackKey, lines: session?.lines ?? [],
                                  subLines: translation.subLines,
                                  artworkUrl: player?.currentSong?.thumbnailUrl)
@@ -165,13 +165,13 @@ struct LyricClockFeed: View {
             let position = LyricsOffset.adjustedPosition(positionMs: Int(player.position * 1_000), offsetMs: offsetMs)
             let playing = player.isPlaying
             Color.clear
-                .onChange(of: trackKey) {
+                .onChange(of: trackKey) { _ in
                     connect()
                     clock.reset(positionMs: position, isPlaying: playing)
                 }
-                .onChange(of: position) { clock.report(positionMs: position, isPlaying: playing) }
-                .onChange(of: playing) { clock.report(positionMs: position, isPlaying: playing) }
-                .onChange(of: offsetMs) {
+                .onChange(of: position) { _ in clock.report(positionMs: position, isPlaying: playing) }
+                .onChange(of: playing) { _ in clock.report(positionMs: position, isPlaying: playing) }
+                .onChange(of: offsetMs) { _ in
                     connect()
                     clock.reset(positionMs: position, isPlaying: playing)
                 }
@@ -247,7 +247,7 @@ struct LyricsPanelContent: View {
                                   onShare: { share.share() })
                 }
             }
-            .onChange(of: lines) {
+            .onChange(of: lines) { _ in
                 model.setLines(lines)
                 model.update(positionMs: clock.positionMs)
             }
@@ -415,7 +415,7 @@ private struct LyricsList: View {
                     tapRevealedAt = Date()
                     chrome.onRevealControls()
                 })
-                .onChange(of: followKey) { follow(proxy) }
+                .onChange(of: followKey) { _ in follow(proxy) }
                 .onChange(of: model.isScrolling) { scrolling in chrome.onScrollingChange(scrolling) }
                 .task(id: catchUpAt) {
                     guard let wake = catchUpAt else { return }
@@ -534,10 +534,23 @@ private struct LyricsList: View {
         let run = fan.run + 1
         let span = LyricHandover.spanMs(durationMs: durationMs)
         fan = LyricFan(run: run, delta: top - LyricsPanelMetrics.followTop, durationMs: durationMs, elapsedMs: 0)
-        withAnimation(.linear(duration: span / 1_000), completionCriteria: .logicallyComplete) {
-            fan.elapsedMs = span
-        } completion: {
-            endFan(run: run)
+        let seconds = span / 1_000
+        if #available(iOS 17.0, *) {
+            withAnimation(.linear(duration: seconds), completionCriteria: .logicallyComplete) {
+                fan.elapsedMs = span
+            } completion: {
+                endFan(run: run)
+            }
+        } else {
+            // `withAnimation(_:completionCriteria:_:completion:)` is iOS 17; the same delay on the
+            // main actor ends the fan on iOS 16.
+            withAnimation(.linear(duration: seconds)) {
+                fan.elapsedMs = span
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(seconds))
+                endFan(run: run)
+            }
         }
     }
 
@@ -969,16 +982,7 @@ private struct LyricGapRow: View {
             let metrics = LyricsPanelMetrics.self
             Button(action: onTap) {
                 TimelineView(.animation(paused: !active)) { _ in
-                    let span = max(until - line.timeMs, 1)
-                    let through = min(max(Double(clock.positionMs - line.timeMs) / Double(span), 0), 1)
-                    HStack(spacing: metrics.gapDotGap) {
-                        ForEach(0..<3, id: \.self) { dot in
-                            let lit = min(max(through * 3 - Double(dot), 0), 1)
-                            Circle()
-                                .fill(.white.opacity(metrics.gapDotRest + (1 - metrics.gapDotRest) * lit))
-                                .frame(width: metrics.gapDotSize, height: metrics.gapDotSize)
-                        }
-                    }
+                    gapDots(at: clock.positionMs)
                 }
                 .padding(metrics.glowRoom)
                 .contentShape(RoundedRectangle(cornerRadius: 10))
@@ -999,6 +1003,20 @@ private struct LyricGapRow: View {
             .accessibilityLabel(L10n.instrumental)
             // Open, not active: the row is laid out a run-up before the break starts.
             .accessibilityHidden(!open)
+        }
+    }
+
+    /// The three dots, lit in turn as the break runs out.
+    private func gapDots(at positionMs: Int) -> some View {
+        let span = max(until - line.timeMs, 1)
+        let through = min(max(Double(positionMs - line.timeMs) / Double(span), 0), 1)
+        return HStack(spacing: LyricsPanelMetrics.gapDotGap) {
+            ForEach(0..<3, id: \.self) { dot in
+                let lit = min(max(through * 3 - Double(dot), 0), 1)
+                Circle()
+                    .fill(.white.opacity(LyricsPanelMetrics.gapDotRest + (1 - LyricsPanelMetrics.gapDotRest) * lit))
+                    .frame(width: LyricsPanelMetrics.gapDotSize, height: LyricsPanelMetrics.gapDotSize)
+            }
         }
     }
 }

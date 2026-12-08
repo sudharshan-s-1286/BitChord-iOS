@@ -47,6 +47,18 @@ struct ListenTogetherPage: View {
         _model = State(initialValue: ListenTogetherModel(service: service))
     }
 
+    /// The top bar's server readout as one toolbar item.
+    ///
+    /// Held as `some ToolbarContent` rather than written inline in `.toolbar`: an inline
+    /// `ToolbarItem` matches both the `View` and `ToolbarContent` overloads of `toolbar(content:)`,
+    /// which iOS 16's SwiftUI cannot disambiguate.
+    @ToolbarContentBuilder
+    private var pingItem: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarTrailing) {
+            ServerPing(connection: model.connection)
+        }
+    }
+
     var body: some View {
         WithPerceptionTracking {
             @Perception.Bindable var model = model
@@ -100,9 +112,7 @@ struct ListenTogetherPage: View {
             .navigationTitle(L10n.listenTogether)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    ServerPing(connection: model.connection)
-                }
+                pingItem
             }
             .sheet(item: $model.sheet, onDismiss: sheetClosed) { sheet in
                 sheetContent(sheet)
@@ -142,7 +152,7 @@ struct ListenTogetherPage: View {
             #endif
             // Runs on appearing too, so this is also where an invite that opened the page is taken.
             .task(id: model.signedIn) { await takeInvite() }
-            .onChange(of: router.pendingPartyInvite) { Task { await takeInvite() } }
+            .onChange(of: router.pendingPartyInvite) { _ in Task { await takeInvite() } }
             .task {
                 // The top bar's ping line stays current while the page is looked at: every 10 s, the
                 // interval Android's health monitor uses while this screen is active.

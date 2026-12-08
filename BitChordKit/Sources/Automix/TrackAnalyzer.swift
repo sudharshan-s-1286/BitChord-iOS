@@ -250,7 +250,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         headRendition: AutomixRendition?
     ) async {
         defer {
-            withLock { running.remove(trackId) }
+            _ = withLock { running.remove(trackId) }
         }
         // A stored result restored after this was queued makes the pass redundant; a provisional
         // one is exempt, since superseding it is the point.

@@ -372,7 +372,7 @@ private struct PortraitPlayer: View {
                 DockEdgeShade()
                     .zIndex(0.5)
             }
-            .coordinateSpace(.named(Self.space))
+            .coordinateSpace(name: Self.space)
             // The one real artwork, drawn over the faded player and placed by the dock.
             .overlayPreferenceValue(ArtworkSlotKey.self) { slots in
                 artworkOverlay(slots, main: main, hero: hero)

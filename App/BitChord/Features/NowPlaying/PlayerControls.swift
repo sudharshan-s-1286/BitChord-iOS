@@ -130,8 +130,8 @@ struct PlayerScrubberView: View {
         WithPerceptionTracking {
             let duration = max(player.duration, 0)
             let shown = scrub.shown(position: player.position, duration: duration)
-            let labels = PlayerTime.labels(fraction: shown, duration: duration)
-            let window = scrub.scrubbing ? nil : player.engine.transitionWindow.map { $0.start...$0.end }
+            let labels: (elapsed: String, remaining: String) = PlayerTime.labels(fraction: shown, duration: duration)
+            let window: ClosedRange<Double>? = scrub.scrubbing ? nil : player.engine.transitionWindow.map { $0.start...$0.end }
             VStack(spacing: 0) {
                 PlayerThinSlider(
                     value: shown,
@@ -147,20 +147,7 @@ struct PlayerScrubberView: View {
                     loading: loading,
                     transitionWindow: window
                 )
-                ZStack {
-                    HStack {
-                        Text(labels.elapsed)
-                        Spacer()
-                        Text(duration > 0 ? labels.remaining : "--:--")
-                    }
-                    .font(.caption.weight(.medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.55))
-                    if let badge {
-                        PlayerQualityBadgeView(badge: badge)
-                            .padding(.horizontal, 44)
-                    }
-                }
-                .offset(y: -9)
+                timeLabels(labels, duration: duration, badge: badge)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(badge.map { "\(L10n.nowPlaying), \($0.playerLabel)" } ?? L10n.nowPlaying)
@@ -174,10 +161,32 @@ struct PlayerScrubberView: View {
             .onChange(of: player.position) { position in
                 scrub.positionDidChange(position, duration: duration)
             }
-            .onChange(of: player.currentSong?.id) {
+            .onChange(of: player.currentSong?.id) { _ in
                 scrub.trackDidChange()
             }
         }
+    }
+
+    /// Elapsed and remaining under the bar, with the quality badge pinned between them.
+    private func timeLabels(
+        _ labels: (elapsed: String, remaining: String),
+        duration: TimeInterval,
+        badge: PlaybackQualityBadge?
+    ) -> some View {
+        ZStack {
+            HStack {
+                Text(labels.elapsed)
+                Spacer()
+                Text(duration > 0 ? labels.remaining : "--:--")
+            }
+            .font(.caption.weight(.medium).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.55))
+            if let badge {
+                PlayerQualityBadgeView(badge: badge)
+                    .padding(.horizontal, 44)
+            }
+        }
+        .offset(y: -9)
     }
 }
 

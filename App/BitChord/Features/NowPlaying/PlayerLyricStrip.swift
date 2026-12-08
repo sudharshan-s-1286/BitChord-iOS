@@ -211,7 +211,7 @@ private struct SyncedLyricStripLine: View {
             .background {
                 LyricClockFeed(player: player, clock: clock, offsetMs: offsetMs, trackKey: player.currentSong?.videoId ?? "")
             }
-            .onChange(of: lines) {
+            .onChange(of: lines) { _ in
                 tracker.lines = lines
                 tracker.update(positionMs: clock.positionMs)
             }

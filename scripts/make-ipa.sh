@@ -34,6 +34,7 @@ xcodebuild build -workspace BitChord.xcworkspace -scheme BitChord -configuration
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
   IPHONEOS_DEPLOYMENT_TARGET=16.0 \
   CLANG_ENABLE_CODE_COVERAGE=NO \
+  ENABLE_CODE_COVERAGE=NO \
   -skipPackagePluginValidation -skipMacroValidation \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
 

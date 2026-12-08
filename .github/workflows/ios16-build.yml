@@ -21,6 +21,9 @@ env:
   SHARE_BUNDLE_ID: app.personal.bitchord.ios.share
   APP_GROUP: group.app.personal.bitchord.ios
   SOURCE_PACKAGES: .spm-cache
+  # Instrumented compiler/plugin processes must never write their profile into the
+  # read-only source checkout (they otherwise fail with "default.profraw").
+  LLVM_PROFILE_FILE: /tmp/llvm-%p.profraw
 
 jobs:
   build-ipa:

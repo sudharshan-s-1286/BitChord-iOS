@@ -968,7 +968,9 @@ final class PlaybackSourceFactory {
     nonisolated static func plainAsset(for stream: ResolvedStream) -> AVURLAsset {
         var options: [String: Any] = [:]
         if !stream.headers.isEmpty { options["AVURLAssetHTTPHeaderFieldsKey"] = stream.headers }
-        if let mime = stream.mimeType?.split(separator: ";").first.map(String.init), !mime.isEmpty {
+        // MIME hint is iOS 17+; on iOS 16 AVPlayer takes the container's own Content-Type.
+        if #available(iOS 17.0, *),
+           let mime = stream.mimeType?.split(separator: ";").first.map(String.init), !mime.isEmpty {
             options[AVURLAssetOverrideMIMETypeKey] = mime
         }
         return AVURLAsset(url: stream.url, options: options)

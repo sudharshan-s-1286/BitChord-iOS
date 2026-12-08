@@ -84,6 +84,20 @@ extension View {
     }
 }
 
+// MARK: - list section spacing (iOS 17+)
+
+extension View {
+    /// listSectionSpacing(_:) is iOS 17+; iOS 16 keeps the inset-grouped default.
+    @ViewBuilder
+    func listSectionSpacingCompat(_ spacing: CGFloat) -> some View {
+        if #available(iOS 17.0, *) {
+            self.listSectionSpacing(spacing)
+        } else {
+            self
+        }
+    }
+}
+
 // MARK: - presentation background / corner radius (iOS 16.4+)
 
 extension View {
@@ -101,7 +115,7 @@ extension View {
     @ViewBuilder
     func presentationBackgroundCompat<Background: View>(@ViewBuilder _ background: () -> Background) -> some View {
         if #available(iOS 16.4, *) {
-            self.presentationBackground(background)
+            self.presentationBackground(alignment: .center) { background() }
         } else {
             self
         }

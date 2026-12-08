@@ -705,10 +705,10 @@ private struct Docked: ViewModifier {
             // stage's offset: the space's origin moves with the stage, so no anchor measured once
             // would hold.
             GeometryReader { proxy in
-                let origin = proxy.frame(in: .global).origin
-                let window = open.offsetBy(dx: origin.x, dy: origin.y - frame.stageOffset)
-                let placed = frame.artwork(open: window, shape: shape, pose: pose)
-                let rect = placed.rect
+                let origin: CGPoint = proxy.frame(in: .global).origin
+                let window: CGRect = open.offsetBy(dx: origin.x, dy: origin.y - frame.stageOffset)
+                let placed: ArtworkPlacement = frame.artwork(open: window, shape: shape, pose: pose)
+                let rect: CGRect = placed.rect
                 content
                     .frame(width: rect.width, height: rect.height)
                     #if DEBUG
@@ -735,7 +735,7 @@ private struct Docked: ViewModifier {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            .onChange(of: open) { dock.layoutDidChange() }
+            .onChange(of: open) { _ in dock.layoutDidChange() }
         }
     }
 }

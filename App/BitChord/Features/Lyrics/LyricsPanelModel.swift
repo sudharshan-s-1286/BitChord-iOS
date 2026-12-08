@@ -188,7 +188,7 @@ enum LyricFollow: Equatable {
 enum LyricHandover {
     static let steps = 3
     static let fraction = 0.06
-    private static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.41, y: 0), endControlPoint: UnitPoint(x: 0.12, y: 0.99))
+    private static let curve = CubicBezierEasing(x1: 0.41, y1: 0, x2: 0.12, y2: 0.99)
 
     /// The last row to arrive does so this long after the page sets off.
     static func spanMs(durationMs: Int) -> Double { Double(durationMs) * (1 + fraction * Double(steps)) }
@@ -210,6 +210,39 @@ enum LyricHandover {
         guard delayMs > 0, durationMs > 0 else { return 0 }
         func eased(_ ms: Double) -> Double { curve.value(at: min(max(ms / Double(durationMs), 0), 1)) }
         return delta * CGFloat(eased(elapsedMs) - eased(elapsedMs - delayMs))
+    }
+}
+
+/// A cubic Bézier from (0, 0) to (1, 1) through the two control points, evaluated by x.
+///
+/// `UnitCurve` is iOS 17; the lyric handover needs the same `cubic-bezier(0.41, 0, 0.12, 0.99)`
+/// value on iOS 16, so it solves for the curve parameter by bisection and returns the y there.
+struct CubicBezierEasing {
+    let x1: Double
+    let y1: Double
+    let x2: Double
+    let y2: Double
+
+    func value(at x: Double) -> Double {
+        guard x > 0 else { return 0 }
+        guard x < 1 else { return 1 }
+        var low = 0.0
+        var high = 1.0
+        for _ in 0..<24 {
+            let middle = (low + high) / 2
+            if spline(middle, x1, x2) < x {
+                low = middle
+            } else {
+                high = middle
+            }
+        }
+        return spline((low + high) / 2, y1, y2)
+    }
+
+    /// One component of the curve at `t`, with its component control points.
+    private func spline(_ t: Double, _ control1: Double, _ control2: Double) -> Double {
+        let inverse = 1 - t
+        return 3 * inverse * inverse * t * control1 + 3 * inverse * t * t * control2 + t * t * t
     }
 }
 
