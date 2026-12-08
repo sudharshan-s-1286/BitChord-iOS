@@ -407,9 +407,7 @@ public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate, WK
     }
 
     private static func failingURL(from error: NSError) -> URL? {
-        if let value = error.userInfo[NSErrorFailingURLStringKey] as? String, let url = URL(string: value) { return url }
-        if let value = error.userInfo[NSErrorFailingURLStringKey] as? URL { return value }
-        if let url = error.userInfo["NSErrorFailingURLKey"] as? URL { return url }
+        if let url = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL { return url }
         return nil
     }
 
