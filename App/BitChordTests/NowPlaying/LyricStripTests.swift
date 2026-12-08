@@ -1,5 +1,6 @@
 import BitChordCore
 import Lyrics
+import Perception
 import SwiftUI
 import XCTest
 @testable import BitChord
@@ -99,7 +100,7 @@ final class LyricStripTests: XCTestCase {
 }
 
 @MainActor
-@Observable
+@Perceptible
 private final class StripHarnessState {
     var index = 0
 }

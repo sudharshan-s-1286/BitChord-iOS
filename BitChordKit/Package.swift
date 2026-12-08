@@ -14,7 +14,7 @@ import PackageDescription
 //   AudioCache        playback/{AudioCache,ChunkedDataSource,DynamicLruCacheEvictor}.kt
 //   PlaybackPolicy    playback/{QualityUpgrade,StreamChoice,StreamContainer,PlaybackFallback,OriginalVersion,AudioOutputStatus,AudioRouting}.kt, data/NerdStats.kt
 //   Playback          playback/{PlaybackService,PlayerConnection,CrossfadeController,SleepTimer,...}.kt (AVPlayer engine)
-//   Automix           playback/smart/*, native/analyzer/* (C++ in AutomixAnalyzer), app/src/main/assets/*.onnx
+//   Automix           playback/smart/*, native/analyzer/* (C++ in AutomixAnalyzer)
 //   Lyrics            data/lyrics/*
 //   Downloads         download/*
 //   Sources           data/sources/*, data/jiosaavn/*
@@ -27,15 +27,6 @@ import PackageDescription
 
 let core: Target.Dependency = "BitChordCore"
 
-// ONNX Runtime runs Automix's two models (Beat This! beats, open-unmix vocals).
-// The MIT-licensed Objective-C bindings are vendored under Sources/OnnxRuntimeBindings
-// (from fdddf/onnxruntime-spm 1.24.2, which mirrors Microsoft's deleted repository)
-// and link a static xcframework re-hosted as a checksummed release asset on this
-// fork. It carries iOS device, iOS Simulator and macOS slices. The iOS slices are
-// repackaged at MinimumOSVersion 16.0; their static-library objects themselves
-// declare iOS 15.1, so that is a metadata correction, not a binary change.
-let onnxRuntime: Target.Dependency = "OnnxRuntimeBindings"
-
 let perception: Target.Dependency = .product(name: "Perception", package: "swift-perception")
 
 let modules: [(name: String, dependencies: [Target.Dependency])] = [
@@ -47,7 +38,7 @@ let modules: [(name: String, dependencies: [Target.Dependency])] = [
     ("AudioCache", [core, "StreamResolution", perception]),
     ("PlaybackPolicy", [core, perception]),
     ("Playback", [core, "PlaybackQueue", "AudioDSP", "AudioCache", "PlaybackPolicy", perception]),
-    ("Automix", [core, "AudioDSP", "AutomixAnalyzer", onnxRuntime]),
+    ("Automix", [core, "AudioDSP", "AutomixAnalyzer"]),
     ("Lyrics", [core, perception]),
     ("Downloads", [core, perception]),
     ("Sources", [core, perception]),
@@ -73,12 +64,6 @@ let extraTestDependencies: [String: [String]] = [
     "Playback": ["AudioDSP"],
 ]
 
-// Resources a module ships, keyed by module name.
-let moduleResources: [String: [Resource]] = [
-    // beat_this_int8.onnx and vocals_umxhq_int8.onnx, copied from app/src/main/assets.
-    "Automix": [.copy("Models")],
-]
-
 let package = Package(
     name: "BitChordKit",
     defaultLocalization: "en",
@@ -93,7 +78,7 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-perception", from: "1.3.5"),
     ],
     targets: modules.map { module in
-        .target(name: module.name, dependencies: module.dependencies, resources: moduleResources[module.name])
+        .target(name: module.name, dependencies: module.dependencies)
     } + [
         // The Automix native analyzer (native/analyzer/*.cpp, C++17, AGPLv3) behind a
         // plain C header, so Swift imports it without C++ interop on any dependent.
@@ -104,34 +89,12 @@ let package = Package(
         // Shared test helpers (URLProtocol stubs, in-memory stores, fixture loading).
         // Only test targets depend on it; it never ships in the app.
         .target(name: "BitChordTestSupport", dependencies: [core]),
-        // Microsoft's official ONNX Runtime 1.24.2 static binary, re-hosted as a
-        // checksummed release asset (see .github/workflows/prepare-onnx.yml). The
-        // iOS slices are MinimumOSVersion 16.0; the macOS slice is 14.0.
-        .binaryTarget(
-            name: "onnxruntime",
-            url: "https://github.com/sudharshan-s-1286/BitChord-iOS/releases/download/onnxruntime-1.24.2-ios16/pod-archive-onnxruntime-c-1.24.2-ios16.zip",
-            checksum: "84b8f19f8f8f6854827498bca440a6c393ce1086190a9276ec65ede7ea1e2238"
-        ),
-        // The MIT-licensed Objective-C bindings from
-        // microsoft/onnxruntime-swift-package-manager 1.24.2, vendored so the package
-        // no longer depends on that deleted repository. Training-only sources are
-        // excluded exactly as upstream did.
-        .target(
-            name: "OnnxRuntimeBindings",
-            dependencies: ["onnxruntime"],
-            path: "Sources/OnnxRuntimeBindings",
-            exclude: ["ReadMe.md", "format_objc.sh", "LICENSE", "test", "docs",
-                      "ort_checkpoint.mm", "ort_checkpoint_internal.h",
-                      "ort_training_session_internal.h", "ort_training_session.mm",
-                      "include/ort_checkpoint.h", "include/ort_training_session.h",
-                      "include/onnxruntime_training.h"],
-            cxxSettings: [.define("SPM_BUILD")]
-        ),
     ] + modules.map { module in
         let extra = extraTestDependencies[module.name] ?? []
         return .testTarget(
             name: "\(module.name)Tests",
-            dependencies: [.target(name: module.name), "BitChordTestSupport"] + extra.map { Target.Dependency.target(name: $0) },
+            dependencies: [.target(name: module.name), "BitChordTestSupport", perception]
+                + extra.map { Target.Dependency.target(name: $0) },
             resources: [.copy("Fixtures")],
             swiftSettings: extra.map { SwiftSetting.define("TEST_DEPENDENCY_\($0.uppercased())") }
         )

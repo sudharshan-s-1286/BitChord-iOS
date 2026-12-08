@@ -29,10 +29,9 @@ import Foundation
 /// to degrade on missing evidence rather than to require it; an all-defaults instance is a
 /// legitimate input that simply lands on the bottom rung.
 ///
-/// The DSP pass (see `AutomixAnalyzer`) fills every field; the Beat This! and open-unmix model
-/// passes refine the beat grid and the vocal mask where they run. The policy treats a DSP-only
-/// ``beatConfidence`` and ``vocalActivityMask`` with the same scrutiny it would a model that
-/// failed to load.
+/// The DSP pass (see `AutomixAnalyzer`) fills every field from the track's own audio, including
+/// ``beatConfidence`` and ``vocalActivityMask``. The policy treats those estimates with the same
+/// scrutiny it would any other source of evidence.
 public struct TrackAnalysis: Sendable, Equatable {
     public static let statusReady = "ready"
 
@@ -245,7 +244,7 @@ public enum TransitionTier: String, Sendable, Equatable, CaseIterable {
 public enum AutomixAnalysisState: String, Sendable, Equatable, CaseIterable {
     /// Nothing in flight and no result — usually waiting on bytes to arrive.
     case waiting
-    /// Decode and inference running now; a result is a few seconds away.
+    /// Decode and analysis running now; a result is a few seconds away.
     case analysing
     /// Measured, with a tempo the planner can actually use.
     case analysed

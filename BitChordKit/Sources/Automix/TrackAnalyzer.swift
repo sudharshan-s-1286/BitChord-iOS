@@ -1,9 +1,7 @@
 /*
  * Modeled on Orchard's own TrackAnalyzer (https://github.com/SFG5453/Orchard).
- * Phase 1 is the DSP-only pass (AutomixAnalyzer/analyzer/audio_analysis.cpp);
- * Phase 2 adds the Beat This! ONNX model (see BeatTracker) and Phase 3 the
- * open-unmix vocal mask (see VocalTracker), both over the head and tail of
- * the track, which is the only part a transition ever reads.
+ * Phase 1 is the DSP-only pass (AutomixAnalyzer/analyzer/audio_analysis.cpp):
+ * envelope, structure, key, vocal likelihood and a beat grid from autocorrelation.
  *
  * Copyright (C) 2026 Kushagra Singh
  *
@@ -32,7 +30,7 @@ import os
 /// evidence, which the policy ladder answers with a plain fade.
 ///
 /// Analysis runs one track at a time, off the caller's thread, in up to two passes per track:
-/// a head-only pass over whatever opening of a still-downloading track is cached (beat grid and
+/// a head-only pass over whatever opening of a still-downloading track is cached (tempo, grid and
 /// entry points, provisional), and the whole-track pass once a complete copy exists (everything,
 /// persisted to ``AutomixAnalysisStore``). A track playing off the device goes straight to the
 /// whole-track pass.
@@ -41,10 +39,6 @@ import os
 /// keeps it so during playback), at the priority ``AutomixAnalysisBudget`` asks for.
 public final class TrackAnalyzer: @unchecked Sendable {
     private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
-
-    /// What an unmeasured instant reads as. Below the policy's vocal threshold by design, so
-    /// absence of measurement is never mistaken for absence of a vocal, or for the presence of one.
-    static let neutralVocal = 0.5
 
     /// How much more than the average-bitrate estimate of the opening window to insist on before
     /// decoding it: the container header, and an opening rarely at its own average bitrate.
@@ -75,6 +69,11 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// The least decoded audio a head-only tempo estimate may rest on: around 24 beats at 120 bpm.
     static let minHeadSeconds = 12.0
 
+    /// How much of the opening a head-only pass decodes. A transition reads the outgoing track's
+    /// tail and the incoming track's head, and the head is all a partly-downloaded incoming track
+    /// has.
+    static let headWindowSeconds = 30.0
+
     /// How much more of the file has to be cached before the head is worth decoding again.
     static let headRetryGrowth: Int64 = 2
 
@@ -83,8 +82,6 @@ public final class TrackAnalyzer: @unchecked Sendable {
     private let catalogMatcher: AutomixCatalogMatcher?
     private let isStoppedProvider: @Sendable () -> Bool
     private let budget: @Sendable () -> AutomixAnalysisBudget
-    private let tracker: BeatTracker
-    private let vocals: VocalTracker
     private let jobs = AutomixSerialJobs()
     private let workQueue = DispatchQueue(label: "com.music.bitchord.automix.analysis")
 
@@ -121,7 +118,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
     ///   - isStopped: read fresh at every entry point and between stages. While true, nothing is
     ///     started and work in flight is abandoned — a Listen Together party never mixes, so
     ///     measuring for it is pure cost.
-    ///   - budget: the analysis CPU budget, read per model session and per job.
+    ///   - budget: the analysis CPU budget, read per job.
     public init(
         renditions: AutomixRenditionProvider? = nil,
         store: AutomixAnalysisStore? = AutomixAnalysisStore(),
@@ -134,26 +131,6 @@ public final class TrackAnalyzer: @unchecked Sendable {
         self.catalogMatcher = catalogMatcher
         self.isStoppedProvider = isStopped
         self.budget = budget
-        self.tracker = BeatTracker(threads: { budget().inferenceThreads })
-        self.vocals = VocalTracker(threads: { budget().inferenceThreads })
-    }
-
-    init(
-        renditions: AutomixRenditionProvider?,
-        store: AutomixAnalysisStore?,
-        catalogMatcher: AutomixCatalogMatcher?,
-        isStopped: @escaping @Sendable () -> Bool,
-        budget: @escaping @Sendable () -> AutomixAnalysisBudget,
-        beatModelURL: URL?,
-        vocalModelURL: URL?
-    ) {
-        self.renditions = renditions
-        self.store = store
-        self.catalogMatcher = catalogMatcher
-        self.isStoppedProvider = isStopped
-        self.budget = budget
-        self.tracker = BeatTracker(modelURL: beatModelURL, threads: { budget().inferenceThreads })
-        self.vocals = VocalTracker(modelURL: vocalModelURL, threads: { budget().inferenceThreads })
     }
 
     private var stopped: Bool { isStoppedProvider() || withLock { released } }
@@ -175,7 +152,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
     /// True once `trackId` has a result, including a failure.
     public func isAnalysed(_ trackId: String) -> Bool { withLock { results[trackId] != nil } }
 
-    /// True while a decode and inference for `trackId` is actually in flight — the difference
+    /// True while a decode and analysis for `trackId` is actually in flight — the difference
     /// between something being wrong and something simply taking the seconds it takes.
     public func isAnalysing(_ trackId: String) -> Bool { withLock { running.contains(trackId) } }
 
@@ -273,16 +250,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         headRendition: AutomixRendition?
     ) async {
         defer {
-            let idle = withLock { () -> Bool in
-                running.remove(trackId)
-                return running.isEmpty
-            }
-            // The sessions hold a parsed graph and its buffers for as long as they are open,
-            // which a backgrounded music player cannot justify between transitions.
-            if idle {
-                tracker.release()
-                vocals.release()
-            }
+            withLock { running.remove(trackId) }
         }
         // A stored result restored after this was queued makes the pass redundant; a provisional
         // one is exempt, since superseding it is the point.
@@ -521,7 +489,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
             }
         }
 
-        guard let head = await region(rendition.fileURL, from: 0, to: BeatTracker.windowSeconds, features: nil, deriveFeatures: true) else {
+        guard let head = await region(rendition.fileURL, from: 0, to: Self.headWindowSeconds, deriveFeatures: true) else {
             if !stopped { Self.logger.debug("Head pass for \(trackId, privacy: .public) could not decode rendition \(rendition.key, privacy: .public)") }
             return nil
         }
@@ -531,28 +499,26 @@ public final class TrackAnalyzer: @unchecked Sendable {
             Self.logger.debug("Head pass for \(trackId, privacy: .public) decoded only \(head.seconds)s; too short")
             return nil
         }
-        let grid = head.grid
-        let entry = head.features
-        if grid == nil && entry == nil { return nil }
+        guard let entry = head.features else { return nil }
 
-        Self.logger.debug("Analysed head of \(trackId, privacy: .public): bpm=\(grid?.bpm ?? entry?.bpm ?? 0) conf=\(grid?.beatConfidence ?? entry?.beatConfidence ?? 0) over \(head.seconds)s")
+        Self.logger.debug("Analysed head of \(trackId, privacy: .public): bpm=\(entry.bpm) conf=\(entry.beatConfidence) over \(head.seconds)s")
 
         return TrackAnalysis(
             status: TrackAnalysis.statusReady,
             trackId: trackId,
             duration: durationSeconds,
-            bpm: grid?.bpm ?? entry?.bpm ?? 0,
-            beatInterval: grid?.beatInterval ?? entry?.beatInterval ?? 0,
-            beatConfidence: grid?.beatConfidence ?? entry?.beatConfidence ?? 0,
-            downbeats: grid?.downbeats ?? entry?.downbeats ?? [],
-            firstBeat: grid?.firstBeat ?? entry?.firstBeat ?? 0,
-            key: entry?.key ?? "",
-            keyConfidence: entry?.keyConfidence ?? 0,
-            audibleStartTime: entry?.audibleStartTime,
-            pickupTime: entry?.pickupTime,
-            introEndTime: entry?.introEndTime ?? 0,
-            mixInTime: entry?.mixInTime ?? 0,
-            mixInCandidates: entry?.mixInCandidates ?? []
+            bpm: entry.bpm,
+            beatInterval: entry.beatInterval,
+            beatConfidence: entry.beatConfidence,
+            downbeats: entry.downbeats,
+            firstBeat: entry.firstBeat,
+            key: entry.key,
+            keyConfidence: entry.keyConfidence,
+            audibleStartTime: entry.audibleStartTime,
+            pickupTime: entry.pickupTime,
+            introEndTime: entry.introEndTime,
+            mixInTime: entry.mixInTime,
+            mixInCandidates: entry.mixInCandidates
         )
     }
 
@@ -639,49 +605,28 @@ public final class TrackAnalyzer: @unchecked Sendable {
             return WholeTrack(analysis: empty(trackId, 0))
         }
 
-        // Pass 1 (DSP): the whole track at the analyzer's low rate — the energy curve, phrase
-        // structure and mix-out anchor all read the tail, not just a window of it.
+        // The whole track at the analyzer's low rate — the energy curve, phrase structure and
+        // mix-out anchor all read the tail, not just a window of it.
         let structural = await structure(trackId: trackId, uri: uri, copy: copy, effectiveDuration: effectiveDuration)
-        // Read *before* the two lines below: an abort comes back as a decode that produced
-        // nothing, and that is exactly what they would record as "cannot be analysed".
+        // Read *before* the line below: an abort comes back as a decode that produced nothing,
+        // and that is exactly what it would record as "cannot be analysed".
         if stopped { return WholeTrack() }
         if structural.decodedShort { return WholeTrack(decodedShort: true) }
         guard let features = structural.features else { return WholeTrack(analysis: empty(trackId, effectiveDuration)) }
 
-        // Pass 2 (models): the beat grid and the vocal mask over the head and tail only. A
-        // transition reads the tail of the outgoing track and the head of the incoming one, and a
-        // track is both of those at different moments; the middle is never decoded for this.
-        let window = BeatTracker.windowSeconds
-        let tailStart = max(0, effectiveDuration - window)
-        let head = await region(copy.url, from: 0, to: min(window, effectiveDuration), features: features)
-        if stopped { return WholeTrack() }
-        let tail = tailStart > window / 2
-            ? await region(copy.url, from: tailStart, to: effectiveDuration, features: features)
-            : nil
-        // An abort during the tail leaves `tail` nil, which is indistinguishable from a window the
-        // models found nothing in; a result assembled from a half-finished analysis is worse than none.
-        if stopped { return WholeTrack() }
+        // The whole track has been reduced to DSP features; there is no model pass to run.
+        Self.logger.debug("Analysed \(trackId, privacy: .public): bpm=\(features.bpm) conf=\(features.beatConfidence) key=\(features.key, privacy: .public) contentEnd=\(features.contentEndTime)")
 
-        let headGrid = head?.grid
-        let tailGrid = tail?.grid
-        // The tail governs where the outgoing track is mixed out, so it takes precedence; the head
-        // is what a track uses when it is the *incoming* side of a different transition.
-        let leading = tailGrid ?? headGrid
-
-        Self.logger.debug("Analysed \(trackId, privacy: .public): bpm=\(leading?.bpm ?? features.bpm) conf=\(leading?.beatConfidence ?? features.beatConfidence) key=\(features.key, privacy: .public) contentEnd=\(features.contentEndTime) vocalMask=\(head?.vocalMask != nil || tail?.vocalMask != nil ? "model" : "dsp", privacy: .public)")
-
-        var downbeats = (headGrid?.downbeats ?? []) + (tailGrid?.downbeats ?? [])
-        if downbeats.isEmpty { downbeats = features.downbeats }
         return WholeTrack(analysis: TrackAnalysis(
             status: TrackAnalysis.statusReady,
             trackId: trackId,
             duration: effectiveDuration,
-            bpm: leading?.bpm ?? features.bpm,
-            beatInterval: leading?.beatInterval ?? features.beatInterval,
-            beatConfidence: leading?.beatConfidence ?? features.beatConfidence,
-            downbeats: downbeats.sorted(),
+            bpm: features.bpm,
+            beatInterval: features.beatInterval,
+            beatConfidence: features.beatConfidence,
+            downbeats: features.downbeats.sorted(),
             phraseBoundaries: features.phraseBoundaries,
-            firstBeat: headGrid?.firstBeat ?? features.firstBeat,
+            firstBeat: features.firstBeat,
             key: features.key,
             keyConfidence: features.keyConfidence,
             audibleStartTime: features.audibleStartTime,
@@ -695,138 +640,41 @@ public final class TrackAnalyzer: @unchecked Sendable {
             mixOutCandidates: features.mixOutCandidates,
             energyCurve: features.energyCurve,
             lowEnergyCurve: features.lowEnergyCurve,
-            // The model's mask where it ran, the DSP heuristic's where it didn't: the policy reads
-            // an absent mask and a neutral one identically, so a failed model pass would otherwise
-            // silently discard the estimate the DSP pass already had.
-            vocalActivityMask: Self.mergeMasks(size: features.energyCurve.count, head: head?.vocalMask, tail: tail?.vocalMask)
-                ?? features.vocalActivityMask,
+            vocalActivityMask: features.vocalActivityMask,
             vocalProbability: features.vocalProbability
         ))
     }
 
     /// Everything a decoded region contributes, once its audio has been let go of.
     private struct Region {
-        var grid: BeatTracker.Grid?
-        var vocalMask: [Double]?
         /// What was actually decoded, which for a partially cached file is not what was asked for.
         var seconds: Double
         var features: TrackFeatures.Features?
     }
 
-    /// Decodes one stereo region and runs both models over it, returning only their results. The
-    /// extractor can start slightly before what was asked for, so the region's real start is what
-    /// beat times are stated against.
+    /// Decodes one region and reduces it to DSP features on the analysis worker.
     private func region(
         _ url: URL,
         from start: Double,
         to end: Double,
-        features: TrackFeatures.Features?,
         deriveFeatures: Bool = false
     ) async -> Region? {
         let abort: @Sendable () -> Bool = { [weak self] in self?.stopped ?? true }
-        guard let stereo = await AutomixLocalAudioSource.withAccess(to: url, {
-            await AutomixAudioDecoder.decodeStereo(url, from: start, to: end, abort: abort)
+        guard let pcm = await AutomixLocalAudioSource.withAccess(to: url, {
+            await AutomixAudioDecoder.decodeMono(url, from: start, to: end, sampleRate: TrackFeatures.sampleRate, abort: abort)
         }) else {
             Self.logger.debug("Region [\(start), \(end)) would not open")
             return nil
         }
-        if Double(stereo.left.count) < stereo.sampleRate {
-            Self.logger.debug("Region [\(start), \(end)) decoded \(stereo.left.count) frames; too few")
+        if Double(pcm.samples.count) < pcm.sampleRate {
+            Self.logger.debug("Region [\(start), \(end)) decoded \(pcm.samples.count) frames; too few")
             return nil
         }
-        let seconds = stereo.durationSeconds
-        let tracker = self.tracker
-        let vocals = self.vocals
+        let seconds = pcm.durationSeconds
         return await onWorker { () -> Region in
-            // The full-rate mono downmix is the largest single allocation here and is read exactly
-            // twice, so both of its readers are fed inside one scope that releases it.
-            let (forModel, derived) = Self.regionInputs(
-                stereo,
-                seconds: seconds,
-                deriveFeatures: deriveFeatures,
-                modelInput: tracker.isConfigured
-            )
-            return Region(
-                grid: forModel.flatMap { tracker.track($0, offsetSeconds: stereo.startSeconds) },
-                vocalMask: features.flatMap { Self.vocalMask(stereo, features: $0, actualStart: stereo.startSeconds, vocals: vocals) },
-                seconds: seconds,
-                features: derived
-            )
+            let derived = deriveFeatures ? TrackFeatures.analyze(pcm.samples, durationSeconds: seconds) : nil
+            return Region(seconds: seconds, features: derived)
         }
-    }
-
-    private static func regionInputs(
-        _ stereo: AutomixAudioDecoder.StereoPCM,
-        seconds: Double,
-        deriveFeatures: Bool,
-        modelInput: Bool
-    ) -> (forModel: [Float]?, derived: TrackFeatures.Features?) {
-        var mono = [Float](repeating: 0, count: stereo.left.count)
-        for index in mono.indices { mono[index] = (stereo.left[index] + stereo.right[index]) * 0.5 }
-        // Not made at all without a beat model to read it: the resample is a full pass over the
-        // window at the source rate.
-        let forModel: [Float]?
-        if !modelInput {
-            forModel = nil
-        } else if abs(stereo.sampleRate - MelSpectrogram.sampleRate) > 1 {
-            forModel = AutomixResampler.resample(mono, from: stereo.sampleRate, to: MelSpectrogram.sampleRate)
-        } else {
-            forModel = mono
-        }
-        var derived: TrackFeatures.Features?
-        if deriveFeatures {
-            let forFeatures = abs(stereo.sampleRate - TrackFeatures.sampleRate) > 1
-                ? AutomixResampler.resample(mono, from: stereo.sampleRate, to: TrackFeatures.sampleRate)
-                : mono
-            derived = forFeatures.flatMap { TrackFeatures.analyze($0, durationSeconds: seconds) }
-        }
-        return (forModel, derived)
-    }
-
-    /// A vocal-presence value for every point on the energy curve, filled only where the model
-    /// actually ran. Everywhere else stays at ``neutralVocal``, below the policy's threshold, so
-    /// unmeasured material can never trip vocal logic in either direction.
-    private static func vocalMask(
-        _ stereo: AutomixAudioDecoder.StereoPCM,
-        features: TrackFeatures.Features,
-        actualStart: Double,
-        vocals: VocalTracker
-    ) -> [Double]? {
-        let curve = features.energyCurve
-        // Android asks whether the native front end loaded; here the equivalent question is
-        // whether there is a model to run, asked before the channels are copied and resampled.
-        if curve.isEmpty || !vocals.isConfigured { return nil }
-
-        // The beat model's window is longer than the vocal model's fixed input, so the region is
-        // trimmed rather than refused. Two frames of margin absorb the ±1 sample a rate conversion
-        // can land on.
-        let maxSeconds = Double(VocalTracker.fixedFrames - 2) * Double(VocalSpectrogram.hop) / VocalSpectrogram.sampleRate
-        let maxSamples = min(Int(maxSeconds * stereo.sampleRate), stereo.left.count)
-        if maxSamples <= 0 { return nil }
-        let left = maxSamples < stereo.left.count ? Array(stereo.left.prefix(maxSamples)) : stereo.left
-        let right = maxSamples < stereo.right.count ? Array(stereo.right.prefix(maxSamples)) : stereo.right
-
-        guard let values = vocals.track(left: left, right: right, sampleRate: stereo.sampleRate) else { return nil }
-
-        var mask = [Double](repeating: neutralVocal, count: curve.count)
-        for index in curve.indices {
-            let frame = Int((curve[index].time - actualStart) * VocalSpectrogram.frameRate)
-            if values.indices.contains(frame) { mask[index] = Double(values[frame]) }
-        }
-        return mask
-    }
-
-    /// Overlays the head and tail masks onto one full-length curve, or nil when neither ran —
-    /// which the caller answers by keeping the DSP heuristic.
-    static func mergeMasks(size: Int, head: [Double]?, tail: [Double]?) -> [Double]? {
-        if size <= 0 || (head == nil && tail == nil) { return nil }
-        var merged = [Double](repeating: neutralVocal, count: size)
-        for source in [head, tail].compactMap({ $0 }) {
-            for index in merged.indices where index < source.count && source[index] != neutralVocal {
-                merged[index] = source[index]
-            }
-        }
-        return merged
     }
 
     /// Recorded ready-but-empty so a track that cannot be decoded is not retried every tick.
@@ -834,7 +682,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
         TrackAnalysis(status: TrackAnalysis.statusReady, trackId: trackId, duration: durationSeconds)
     }
 
-    /// Runs CPU-heavy synchronous work (the C++ analyzer, the models) on the analysis queue at the
+    /// Runs CPU-heavy synchronous work (the C++ analyzer) on the analysis queue at the
     /// budget's priority, keeping it off Swift's cooperative pool.
     private func onWorker<T>(_ body: @escaping () -> T) async -> T {
         let qos = budget().qos
@@ -847,7 +695,7 @@ public final class TrackAnalyzer: @unchecked Sendable {
     }
 
     /// Stops everything: queued work is dropped, work in flight is abandoned at its next check,
-    /// and every model session and bookkeeping set is released.
+    /// and every bookkeeping set is released.
     public func release() {
         withLock {
             released = true
@@ -866,8 +714,6 @@ public final class TrackAnalyzer: @unchecked Sendable {
             discarded.removeAll()
         }
         jobs.close()
-        tracker.release()
-        vocals.release()
     }
 }
 

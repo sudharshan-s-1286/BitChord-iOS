@@ -156,14 +156,6 @@ public enum AutomixPerformanceMode: String, Codable, Hashable, Sendable, CaseIte
     case efficient = "EFFICIENT"
     case balanced = "BALANCED"
     case performance = "PERFORMANCE"
-
-    public var inferenceThreads: Int {
-        switch self {
-        case .efficient: return 1
-        case .balanced: return 2
-        case .performance: return 4
-        }
-    }
 }
 
 /// Ordering for the Downloads and imported-music libraries.

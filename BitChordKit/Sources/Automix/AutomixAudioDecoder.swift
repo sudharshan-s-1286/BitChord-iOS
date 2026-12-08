@@ -64,7 +64,7 @@ public enum AutomixAudioDecoder {
     }
 
     /// Decoded planar stereo PCM. A mono source is widened by sharing the same samples on both
-    /// sides, which is what the vocal model was trained to see for centre-panned material; more
+    /// sides, which keeps it centred without inventing a phantom image; more
     /// than two channels keep only the first two, because a downmix would put the centre channel —
     /// where the vocal usually is — into both sides at half level.
     public struct StereoPCM: Sendable, Equatable {
@@ -127,9 +127,7 @@ public enum AutomixAudioDecoder {
     }
 
     /// As ``decodeMono(_:from:to:sampleRate:fetcher:abort:)`` at the container's rate, but keeping
-    /// the two channels apart. Only the vocal front end needs this: open-unmix was trained on
-    /// stereo, and a duplicated mono mix throws away the information it uses to tell a centred
-    /// vocal from the instruments around it.
+    /// the two channels apart for callers that need both sides separately.
     public static func decodeStereo(
         _ url: URL,
         from start: Double = 0,

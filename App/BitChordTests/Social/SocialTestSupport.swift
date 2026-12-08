@@ -1,7 +1,7 @@
 import BitChordCore
 import InnerTube
 import ListenTogether
-import Observation
+import Perception
 import Replay
 import SwiftUI
 import XCTest
@@ -11,7 +11,7 @@ import XCTest
 // Replay data, and a window to lay a screen out in.
 
 @MainActor
-@Observable
+@Perceptible
 final class FakePartyService: ListenTogetherService {
     var state = PartySessionState()
     var activity: [PartyActivity] = []

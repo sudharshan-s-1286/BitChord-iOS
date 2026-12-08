@@ -697,7 +697,7 @@ public enum TransitionPlanner {
         let startTarget = overlapEndTarget - outgoingOverlapSeconds
         // Snapped to a downbeat only within a bar of the target. Android snaps to the latest
         // downbeat before it however far back that is, and downbeats exist only where the beat
-        // model ran — the head and tail windows. A track whose tail window yielded no grid then
+        // pass ran — the head and tail windows. A track whose tail window yielded no grid then
         // had its phrase switch moved back to the end of the *head* window: measured on a real
         // 6:12 song, a blend at 0:29 that cut five and a half minutes off it, which is exactly
         // what the discarded-music budget exists to forbid. Past a bar, the raw target stands,

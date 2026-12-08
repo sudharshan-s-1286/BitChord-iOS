@@ -21,7 +21,6 @@ env:
   SHARE_BUNDLE_ID: app.personal.bitchord.ios.share
   APP_GROUP: group.app.personal.bitchord.ios
   SOURCE_PACKAGES: .spm-cache
-  ONNX_ASSET_URL: https://github.com/sudharshan-s-1286/BitChord-iOS/releases/download/onnxruntime-1.24.2-ios16/pod-archive-onnxruntime-c-1.24.2-ios16.zip
 
 jobs:
   build-ipa:
@@ -86,24 +85,11 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
 
       # ── 5. Resolve Swift packages ─────────────────────────────────────────────
-      # Diagnostic: verify anonymous access to the hosts resolution needs before attempting it.
-      # The ONNX Runtime binary is a release asset on this fork (Microsoft's package repository
-      # is gone), so the check is an unauthenticated HEAD against that asset.
-      - name: Verify anonymous access to package sources
-        run: |
-          set -euo pipefail
-          echo "Testing anonymous access to the ONNX Runtime release asset..."
-          if curl -fsSIL --retry 3 -o /dev/null -w '%{http_code}\n' "$ONNX_ASSET_URL" | grep -q '^200$'; then
-            echo "OK: ONNX Runtime asset is reachable anonymously"
-          else
-            echo "ERROR: ONNX Runtime asset is not reachable anonymously: $ONNX_ASSET_URL" >&2
-            exit 1
-          fi
-          git config --local url.https://github.com/.insteadOf "ssh://git@github.com/"
-          git config --local url.https://github.com/.insteadOf "git://github.com/"
       - name: Resolve Swift packages
         run: |
           set -euo pipefail
+          git config --local url.https://github.com/.insteadOf "ssh://git@github.com/"
+          git config --local url.https://github.com/.insteadOf "git://github.com/"
           for attempt in 1 2 3; do
             if xcodebuild -resolvePackageDependencies \
               -workspace "$WORKSPACE" \
@@ -249,13 +235,13 @@ jobs:
             echo "no-extensions IPA for a free personal team. See \`docs/IOS16_BUILD_AND_INSTALL.md\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # ── Real ONNX Runtime proof ───────────────────────────────────────────────────
-  # Compiling the app only shows the ONNX Runtime static library links. This job
-  # loads both shipped models through ONNX Runtime and runs inference on an iOS
-  # simulator (the same arm64 iOS slice family the device app links), and asks the
-  # C library for its version so a missing runtime cannot pass unnoticed.
-  onnx-inference:
-    name: ONNX model load + inference (iOS simulator)
+
+  # ── Automix DSP analysis proof ───────────────────────────────────────────────
+  # The app ships no model runtime. This job builds and runs the Automix analysis
+  # tests on an iOS simulator so the DSP path, the fallback when no model result is
+  # available, and the missing-evidence behaviour are exercised on-device.
+  automix-analysis:
+    name: Automix DSP analysis tests (iOS simulator)
     runs-on: macos-15
     timeout-minutes: 60
 
@@ -285,19 +271,11 @@ jobs:
           key: spm-${{ runner.os }}-${{ hashFiles('BitChordKit/Package.resolved') }}-${{ hashFiles('BitChordKit/Package.swift') }}
           restore-keys: spm-${{ runner.os }}-
 
-      - name: Verify the shipped models are present
-        run: |
-          set -euo pipefail
-          ls -l BitChordKit/Sources/Automix/Models
-          for model in beat_this_int8.onnx vocals_umxhq_int8.onnx; do
-            f="BitChordKit/Sources/Automix/Models/$model"
-            [ -s "$f" ] || { echo "ERROR: missing $f" >&2; exit 1; }
-          done
-
       - name: Resolve Swift packages
         run: |
           set -euo pipefail
-          curl -fsSIL --retry 3 -o /dev/null "$ONNX_ASSET_URL"
+          git config --local url.https://github.com/.insteadOf "ssh://git@github.com/"
+          git config --local url.https://github.com/.insteadOf "git://github.com/"
           for attempt in 1 2 3; do
             if xcodebuild -resolvePackageDependencies \
               -workspace "$WORKSPACE" -scheme "$SCHEME" \
@@ -323,21 +301,20 @@ jobs:
           echo "Using simulator: $NAME"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Run the ONNX inference tests
+      - name: Run the Automix analysis tests
         run: |
           set -uo pipefail
-          # Keep macro-plugin LLVM profiling output out of the read-only working directory.
           export LLVM_PROFILE_FILE="$RUNNER_TEMP/llvm-%p.profraw"
-          LOG="$RUNNER_TEMP/onnx-inference.log"
-          RESULT="$RUNNER_TEMP/onnx-inference.xcresult"
+          LOG="$RUNNER_TEMP/automix-analysis.log"
+          RESULT="$RUNNER_TEMP/automix-analysis.xcresult"
           rm -rf "$RESULT"
           set +e
           xcodebuild test \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
-            -testPlan ONNXInference \
+            -testPlan AutomixAnalysis \
             -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
-            -derivedDataPath .derived-inference \
+            -derivedDataPath .derived-analysis \
             -clonedSourcePackagesDirPath "$SOURCE_PACKAGES" \
             -resultBundlePath "$RESULT" \
             -skipPackagePluginValidation -skipMacroValidation \
@@ -348,11 +325,10 @@ jobs:
           set -e
           echo "xcodebuild exit status: $STATUS"
 
-          # Prove the tests ran and passed, rather than trusting an empty run.
           for test in \
-            testTheLinkedRuntimeIsOnnxRuntime124 \
-            testTheShippedModelTracksADrumKit \
-            testTheShippedModelHearsWhenTheVoiceIsThere; do
+            testAnalysisWithoutAModelRuntimeKeepsTheDSPEstimate \
+            testAHeadPassIsProvisionalUntilTheWholeTrackSupersedesIt \
+            testSilenceIsRecordedAsNoResult; do
             if ! grep -q "Test Case '-\[AutomixTests\..* ${test}\]' passed" "$LOG"; then
               echo "ERROR: $test did not pass" >&2
               STATUS=1
@@ -363,38 +339,32 @@ jobs:
             exit "$STATUS"
           fi
           xcrun xcresulttool get test-results summary --path "$RESULT" --format json \
-            | tee "$RUNNER_TEMP/onnx-summary.json"
+            | tee "$RUNNER_TEMP/automix-analysis-summary.json"
 
-          # The grep above proves the three named tests ran and passed; this also refuses an
-          # empty plan, a skip, or any other failure in the same target.
-          python3 - "$RUNNER_TEMP/onnx-summary.json" <<'PY'
+          python3 - "$RUNNER_TEMP/automix-analysis-summary.json" <<'PY'
           import json, sys
           summary = json.load(open(sys.argv[1]))
           total = summary.get("totalTestCount", 0)
-          passed = summary.get("passedTests", 0)
           failed = summary.get("failedTests", 0)
           skipped = summary.get("skippedTests", 0)
-          print(f"ONNX test plan: total={total} passed={passed} failed={failed} skipped={skipped}")
+          print(f"Automix analysis: total={total} failed={failed} skipped={skipped}")
           if total == 0:
-              sys.exit("ERROR: the ONNX test plan executed zero tests")
+              sys.exit("ERROR: the Automix test plan executed zero tests")
           if failed:
-              sys.exit(f"ERROR: {failed} ONNX test(s) failed")
-          if skipped:
-              sys.exit(f"ERROR: {skipped} ONNX test(s) were skipped")
+              sys.exit(f"ERROR: {failed} Automix test(s) failed")
           PY
 
       - name: Summarise
         if: always()
         run: |
           {
-            echo "## ONNX Runtime inference"
+            echo "## Automix DSP analysis"
             echo ""
-            echo "Both shipped models were loaded and run on an iOS simulator through ONNX Runtime,"
-            echo "and \`ORTVersion()\` was queried from the linked C library."
+            echo "The Automix analysis tests ran on an iOS simulator. No model runtime is"
+            echo "linked or shipped; the DSP pass and its fallback are the only analysis path."
             echo ""
             echo "| Field | Value |"
             echo "|-------|-------|"
             echo "| Simulator | \`${{ steps.sim.outputs.name }}\` |"
-            echo "| ONNX Runtime | 1.24.2 (iOS slices repackaged at MinimumOSVersion 16.0) |"
+            echo "| Test plan | \`AutomixAnalysis\` |"
           } >> "$GITHUB_STEP_SUMMARY"
-

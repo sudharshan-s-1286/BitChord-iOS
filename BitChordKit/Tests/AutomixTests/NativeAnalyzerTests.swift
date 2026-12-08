@@ -241,37 +241,4 @@ final class NativeAnalyzerTests: XCTestCase {
         XCTAssertNil(AutomixResampler.resample([], from: inputRate, to: rate))
         XCTAssertNil(AutomixResampler.resample(tone, from: 0, to: rate))
     }
-
-    func testBeatSpectrogramHasTheModelsShapeAndRefusesOtherRates() throws {
-        XCTAssertEqual(MelSpectrogram.mels, 128)
-        XCTAssertEqual(MelSpectrogram.sampleRate, 22_050)
-        XCTAssertEqual(MelSpectrogram.frameRate, 50)
-        let samples = SyntheticAudio.drumTrack(bpm: 120, seconds: 10, sampleRate: 22_050)
-        let spectrogram = try XCTUnwrap(MelSpectrogram.compute(samples))
-        XCTAssertEqual(spectrogram.frames, 501, "centred frames: one per hop plus one")
-        XCTAssertEqual(spectrogram.values.count, 501 * 128)
-        XCTAssertEqual(spectrogram.durationSeconds, 10.02, accuracy: 1e-9)
-        XCTAssertTrue(spectrogram.values.allSatisfy { $0.isFinite && $0 >= 0 })
-        XCTAssertNil(MelSpectrogram.compute(samples, sampleRate: 44_100))
-        XCTAssertNil(MelSpectrogram.compute([0.1, 0.2]))
-    }
-
-    func testVocalSpectrogramIsBinMajorStereo() throws {
-        XCTAssertEqual(VocalSpectrogram.bins, 2049)
-        XCTAssertEqual(VocalSpectrogram.hop, 1024)
-        var left = [Float](repeating: 0, count: 44_100)
-        let right = [Float](repeating: 0, count: 44_100)
-        SyntheticAudio.addTone(into: &left, frequency: 1_000, start: 0, seconds: 1, sampleRate: 44_100, gain: 0.5)
-        let spectrogram = try XCTUnwrap(VocalSpectrogram.compute(left: left, right: right))
-        XCTAssertEqual(spectrogram.values.count, 2 * 2049 * spectrogram.frames)
-        // 1 kHz lands in bin 1000 · 4096 / 44100 ≈ 93 of the left channel; the right is silent.
-        let frame = spectrogram.frames / 2
-        let bin93 = spectrogram.values[93 * spectrogram.frames + frame]
-        let bin300 = spectrogram.values[300 * spectrogram.frames + frame]
-        let rightBin93 = spectrogram.values[(2049 + 93) * spectrogram.frames + frame]
-        XCTAssertGreaterThan(bin93, 100 * max(bin300, 1e-6))
-        XCTAssertEqual(rightBin93, 0, accuracy: 1e-6)
-        XCTAssertNil(VocalSpectrogram.compute(left: left, right: Array(right.dropLast())))
-        XCTAssertNil(VocalSpectrogram.compute(left: left, right: right, sampleRate: 48_000))
-    }
 }

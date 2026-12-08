@@ -41,9 +41,7 @@
 #include <vector>
 
 #include "analyzer/audio_analysis.h"
-#include "analyzer/mel_spectrogram.h"
 #include "analyzer/resampler.h"
-#include "analyzer/vocal_spectrogram.h"
 
 namespace {
 
@@ -227,74 +225,6 @@ float* bc_automix_resample(const float* samples,
   } catch (...) {
     return nullptr;
   }
-}
-
-float* bc_automix_beat_spectrogram(const float* samples,
-                                   size_t count,
-                                   double sample_rate,
-                                   size_t* out_frames) {
-  if (out_frames != nullptr) *out_frames = 0;
-  try {
-    const bitchord::smart::BeatSpectrogram spectrogram =
-        bitchord::smart::ComputeBeatSpectrogram(CopyIn(samples, count), sample_rate);
-    size_t produced = 0;
-    float* buffer = CopyOut(spectrogram.values, &produced);
-    if (buffer != nullptr && out_frames != nullptr) *out_frames = spectrogram.frames;
-    return buffer;
-  } catch (...) {
-    return nullptr;
-  }
-}
-
-size_t bc_automix_beat_spectrogram_mels(void) {
-  return bitchord::smart::kBeatSpectrogramMels;
-}
-
-double bc_automix_beat_spectrogram_sample_rate(void) {
-  return bitchord::smart::kBeatSpectrogramSampleRate;
-}
-
-size_t bc_automix_beat_spectrogram_hop(void) {
-  return bitchord::smart::kBeatSpectrogramHop;
-}
-
-float* bc_automix_vocal_spectrogram(const float* left,
-                                    const float* right,
-                                    size_t count,
-                                    double sample_rate,
-                                    size_t* out_frames) {
-  if (out_frames != nullptr) *out_frames = 0;
-  // Planar in, planar out: the front end wants one vector per channel, and the
-  // caller already holds them apart, so there is no interleave on either side.
-  try {
-    std::vector<std::vector<float>> channels(2);
-    channels[0] = CopyIn(left, count);
-    channels[1] = CopyIn(right, count);
-    const bitchord::smart::VocalSpectrogram spectrogram =
-        bitchord::smart::ComputeVocalSpectrogram(channels, sample_rate);
-    size_t produced = 0;
-    float* buffer = CopyOut(spectrogram.values, &produced);
-    if (buffer != nullptr && out_frames != nullptr) *out_frames = spectrogram.frames;
-    return buffer;
-  } catch (...) {
-    return nullptr;
-  }
-}
-
-size_t bc_automix_vocal_spectrogram_bins(void) {
-  return bitchord::smart::kVocalSpectrogramBins;
-}
-
-double bc_automix_vocal_spectrogram_sample_rate(void) {
-  return bitchord::smart::kVocalSpectrogramSampleRate;
-}
-
-size_t bc_automix_vocal_spectrogram_hop(void) {
-  return bitchord::smart::kVocalSpectrogramHop;
-}
-
-size_t bc_automix_vocal_spectrogram_fft_size(void) {
-  return bitchord::smart::kVocalSpectrogramFft;
 }
 
 void bc_automix_free(void* pointer) {

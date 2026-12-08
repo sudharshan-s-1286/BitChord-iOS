@@ -19,8 +19,7 @@ final class TrackAnalyzerTests: XCTestCase {
         return url
     }
 
-    /// DSP only: the model passes are exercised by their own tests and by the full-pipeline case,
-    /// and leaving them out keeps the bookkeeping tests fast.
+    /// DSP only: analysis is deterministic and fast, so the bookkeeping tests stay focused.
     private func dspAnalyzer(
         renditions: AutomixRenditionProvider? = nil,
         store: AutomixAnalysisStore? = nil,
@@ -32,15 +31,13 @@ final class TrackAnalyzerTests: XCTestCase {
             store: store,
             catalogMatcher: catalogMatcher,
             isStopped: isStopped,
-            budget: { .efficient },
-            beatModelURL: nil,
-            vocalModelURL: nil
+            budget: { .efficient }
         )
     }
 
     // MARK: - Local files
 
-    func testALocalFileIsAnalysedWholeWithBothModelsAndPersisted() async throws {
+    func testALocalFileIsAnalysedWholeAndPersisted() async throws {
         let file = try drumFile("local.m4a", bpm: 120, seconds: 40, rate: 44_100)
         let store = AutomixAnalysisStore(directory: directory.appendingPathComponent("store"))
         let analyzer = TrackAnalyzer(store: store, budget: { .balanced })
@@ -289,12 +286,36 @@ final class TrackAnalyzerTests: XCTestCase {
         XCTAssertEqual(analyzer.state(of: "jio-2"), .waiting)
     }
 
-    // MARK: - Masks
+    // MARK: - Missing evidence
 
-    func testModelMasksOverlayTheNeutralCurveWhereTheyRan() {
-        let merged = TrackAnalyzer.mergeMasks(size: 6, head: [0.9, 0.8, 0.5], tail: [0.5, 0.5, 0.5, 0.5, 0.1, 0.2])
-        XCTAssertEqual(merged, [0.9, 0.8, 0.5, 0.5, 0.1, 0.2])
-        XCTAssertNil(TrackAnalyzer.mergeMasks(size: 6, head: nil, tail: nil), "no model ran: keep the DSP estimate")
-        XCTAssertNil(TrackAnalyzer.mergeMasks(size: 0, head: [1], tail: nil))
+    /// This build ships no model runtime. The DSP pass must still produce a usable analysis, and
+    /// the vocal/beat estimates it supplies must survive to the policy unchanged.
+    func testAnalysisWithoutAModelRuntimeKeepsTheDSPEstimate() async throws {
+        let file = try drumFile("dsp-only.wav", bpm: 120, seconds: 40)
+        let analyzer = dspAnalyzer()
+        analyzer.request(trackId: "dsp", uri: file, durationSeconds: 40)
+        await analyzer.waitUntilIdle()
+
+        let analysis = analyzer.analysis(for: "dsp")
+        XCTAssertTrue(analysis.isUsable)
+        XCTAssertEqual(analysis.bpm, 120, accuracy: 2.4)
+        XCTAssertFalse(analysis.energyCurve.isEmpty)
+        XCTAssertFalse(analysis.vocalActivityMask.isEmpty)
+        XCTAssertEqual(analysis.vocalActivityMask.count, analysis.energyCurve.count)
+        XCTAssertEqual(analyzer.state(of: "dsp"), .analysed)
+    }
+
+    /// Silence yields no tempo. The analyzer records that honestly rather than inventing a model
+    /// result or blocking the next transition.
+    func testSilenceIsRecordedAsNoResult() async throws {
+        let silent = [Float](repeating: 0, count: 40 * 22_050)
+        let url = directory.appendingPathComponent("silent.wav")
+        try SyntheticAudio.write([silent, silent], sampleRate: 22_050, to: url)
+        let analyzer = dspAnalyzer()
+        analyzer.request(trackId: "silent", uri: url, durationSeconds: 40)
+        await analyzer.waitUntilIdle()
+
+        XCTAssertFalse(analyzer.analysis(for: "silent").isUsable)
+        XCTAssertEqual(analyzer.state(of: "silent"), .failed)
     }
 }

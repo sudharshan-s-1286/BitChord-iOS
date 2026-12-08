@@ -69,35 +69,6 @@ float *bc_automix_resample(const float *samples,
                            double output_rate,
                            size_t *out_count);
 
-/// The Beat This! log-mel front end. Returns a flattened row-major
-/// [frames][mels] buffer and the frame count in `out_frames`, or NULL when the
-/// rate is not bc_automix_beat_spectrogram_sample_rate() or the input is
-/// shorter than one padded frame. Free with bc_automix_free.
-float *bc_automix_beat_spectrogram(const float *samples,
-                                   size_t count,
-                                   double sample_rate,
-                                   size_t *out_frames);
-
-size_t bc_automix_beat_spectrogram_mels(void);
-double bc_automix_beat_spectrogram_sample_rate(void);
-size_t bc_automix_beat_spectrogram_hop(void);
-
-/// The open-unmix linear STFT magnitude front end over planar stereo.
-/// Returns a flattened [channel][bin][frame] buffer and the frame count in
-/// `out_frames`, or NULL when the rate is wrong, the channels differ in
-/// length, or the input is shorter than one padded frame. Free with
-/// bc_automix_free.
-float *bc_automix_vocal_spectrogram(const float *left,
-                                    const float *right,
-                                    size_t count,
-                                    double sample_rate,
-                                    size_t *out_frames);
-
-size_t bc_automix_vocal_spectrogram_bins(void);
-double bc_automix_vocal_spectrogram_sample_rate(void);
-size_t bc_automix_vocal_spectrogram_hop(void);
-size_t bc_automix_vocal_spectrogram_fft_size(void);
-
 /// Releases anything returned by the functions above. NULL is ignored.
 void bc_automix_free(void *pointer);
 

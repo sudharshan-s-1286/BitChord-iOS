@@ -3,7 +3,7 @@ import AudioCache
 import Automix
 import BitChordCore
 import Foundation
-import Observation
+import Perception
 import ListenTogether
 import Playback
 import PlaybackPolicy
@@ -34,7 +34,7 @@ final class RecordedAnalyses: AutomixAnalysisProviding {
         requested.append((trackId, uri, durationSeconds))
     }
 
-    /// A fixture recorded by Automix's live test (SoundHelix songs 1 and 2, both models), read
+    /// A fixture recorded by Automix's live test (SoundHelix songs 1 and 2), read
     /// through the analysis store's own file format.
     static func recorded(_ name: String, as trackId: String, test: XCTestCase) throws -> TrackAnalysis {
         let fixture = try XCTUnwrap(
@@ -821,7 +821,7 @@ final class RequestCounter: @unchecked Sendable {
 }
 
 /// A connection a test flips, readable inside an observation like the real monitor's status.
-@MainActor @Observable
+@MainActor @Perceptible
 final class FlippableConnection {
     var unmetered = true
 }

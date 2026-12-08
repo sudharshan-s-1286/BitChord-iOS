@@ -1,5 +1,5 @@
 import Foundation
-import Observation
+import Perception
 import XCTest
 import BitChordCore
 import BitChordTestSupport
@@ -635,7 +635,7 @@ final class DownloadAllTests: XCTestCase {
         XCTAssertEqual(harness.library.savedPlaylists().map(\.id), ["VLPL123"])
 
         let watch = Watch()
-        withObservationTracking { _ = harness.library.savedPlaylists() } onChange: { watch.fired = true }
+        withPerceptionTracking { _ = harness.library.savedPlaylists() } onChange: { watch.fired = true }
         _ = harness.library.deleteCollection("VLPL123")
         XCTAssertTrue(watch.fired, "the kept answer still registers the record")
         XCTAssertTrue(harness.library.savedPlaylists().isEmpty)

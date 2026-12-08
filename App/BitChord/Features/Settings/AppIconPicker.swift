@@ -5,7 +5,8 @@ import UIKit
 // Ports AppIcon.kt and the "App icon" row of ui/screens/SettingsSheet.kt (Advanced group).
 //
 // Android enables one launcher activity-alias at a time; iOS swaps alternate icons with
-// `setAlternateIconName`. Each choice is an Icon Composer file in the app target, listed in the
+// `setAlternateIconName`. Each choice exists twice in the app target: an Icon Composer `.icon`
+// (Xcode 26) and a legacy `.appiconset` rendered from it (Xcode 16), both listed in the
 // ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES build setting. Android's Liquid Glass (light) is
 // the default here, and the home screen's own Dark, Clear and Tinted styles apply on top of
 // whichever icon is chosen. The Samsung and Pixel variants differ from the rest only in their

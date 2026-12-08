@@ -160,9 +160,9 @@ actor AudioCacheStore {
     private var capacityReading: (at: Date, available: Int64, cacheSize: Int64)?
     private var openFiles: [AudioCacheKey] = []
     private var flushTask: Task<Void, Never>?
-    /// The index load, started in ``init`` so construction never blocks on entry files. Every
-    /// public method awaits it before touching state, so nobody sees a half-loaded index.
-    private var loadTask: Task<Void, Never>? = nil
+    /// Whether the index has been reconciled with disk. The first public method to run loads it;
+    /// construction never blocks on the entry files.
+    private var indexLoaded = false
 
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         executorQueue.asUnownedSerialExecutor()
@@ -181,10 +181,8 @@ actor AudioCacheStore {
             headBudgetBytes: configuration.headBudgetBytes
         )
         try FileManager.default.createDirectory(at: configuration.directory, withIntermediateDirectories: true)
-        // Reconcile the index off the caller's thread. Every public method awaits ``ensureLoaded``
-        // before touching cache state, so nobody sees a half-loaded index, and a read, write or
-        // eviction issued right after ``init`` waits for the load rather than racing it.
-        loadTask = Task { await loadIndex() }
+        // The index is reconciled on first use, off the caller's thread: every public method calls
+        // ``ensureLoaded`` before touching cache state, so nobody sees a half-loaded index.
     }
 
     /// The rest of what ``init`` used to do synchronously: walk the directory, decode each index
@@ -210,9 +208,11 @@ actor AudioCacheStore {
         nextID = generation
     }
 
-    /// Waits until the index has been loaded from disk. Idempotent: the same task is awaited.
+    /// Waits until the index has been loaded from disk. Idempotent: only the first caller loads it.
     private func ensureLoaded() async {
-        await loadTask?.value
+        guard !indexLoaded else { return }
+        indexLoaded = true
+        loadIndex()
     }
 
     /// Adds a loaded span to the evictor without evicting: the limit is applied once everything is

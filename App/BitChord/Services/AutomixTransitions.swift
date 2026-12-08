@@ -41,8 +41,8 @@ struct AutomixPairStatus: Hashable {
 @MainActor
 @Perceptible
 final class AutomixTransitionPlanner: TransitionPlanning {
-    /// The analyzer, created on first use: its model sessions are only worth loading once Automix
-    /// is actually asked for a transition.
+    /// The analyzer, created on first use: its decode and DSP analysis are only worth running once
+    /// Automix is actually asked for a transition.
     @PerceptionIgnored private let makeAnalyzer: @MainActor () -> AutomixAnalysisProviding
     @PerceptionIgnored private var analyzerStorage: AutomixAnalysisProviding?
     /// True while nothing should be measured (a Listen Together party, Automix off).

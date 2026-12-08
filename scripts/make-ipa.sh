@@ -14,6 +14,8 @@
 # IPA_SUFFIX=noext names the second artefact differently. JOBS=n caps parallel compile jobs.
 set -euo pipefail
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
+# Macro-plugin LLVM profiling output must not land in the source tree.
+export LLVM_PROFILE_FILE="${LLVM_PROFILE_FILE:-${TMPDIR:-/tmp}/llvm-%p.profraw}"
 cd "$(dirname "$0")/.."
 
 if [ "${STRIP_APP_GROUP:-0}" = "1" ] && [ "${STRIP_EXTENSIONS:-0}" != "1" ]; then

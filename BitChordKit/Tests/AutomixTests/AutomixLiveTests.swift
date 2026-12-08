@@ -28,7 +28,7 @@ final class AutomixLiveTests: XCTestCase {
         return local
     }
 
-    func testLiveSongsAreAnalysedWithBothModelsAndPlanIntoEachOther() async throws {
+    func testLiveSongsAreAnalysedAndPlanIntoEachOther() async throws {
         let store = AutomixAnalysisStore(directory: directory.appendingPathComponent("store"))
         let analyzer = TrackAnalyzer(store: store, budget: { .performance })
         var analyses: [TrackAnalysis] = []

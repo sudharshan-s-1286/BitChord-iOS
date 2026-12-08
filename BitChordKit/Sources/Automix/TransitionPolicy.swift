@@ -61,7 +61,7 @@ public enum TransitionPolicy {
     /// How much simultaneous vocal a transition may carry before it counts as a clash worth
     /// reshaping the overlap for.
     ///
-    /// Not zero. A mask is a model's estimate sampled on a coarse grid, and both edges of a vocal
+    /// Not zero. A mask is an estimate sampled on a coarse grid, and both edges of a vocal
     /// phrase are soft, so demanding literal zero would refuse overlaps that sound clean and spend
     /// the fade budget chasing a rounding error. A twentieth of the window is roughly one
     /// energy-curve sample either side of a boundary.

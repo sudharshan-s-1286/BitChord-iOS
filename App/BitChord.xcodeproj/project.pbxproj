@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		BC000000000000000000000E /* BitChordKit in Frameworks */ = {isa = PBXBuildFile; productRef = BC000000000000000000000C /* BitChordKit */; };
 		BC0000000000000000000058 /* Perception in Frameworks */ = {isa = PBXBuildFile; productRef = BC0000000000000000000059 /* Perception */; };
+		BC000000000000000000005E /* Perception in Frameworks */ = {isa = PBXBuildFile; productRef = BC000000000000000000005F /* Perception */; };
 		BC0000000000000000000010 /* BitChordWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000006 /* BitChordWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BC0000000000000000000041 /* BitChordShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000040 /* BitChordShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -120,6 +121,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BC000000000000000000005E /* Perception in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -235,6 +237,7 @@
 			);
 			name = BitChordTests;
 			packageProductDependencies = (
+				BC000000000000000000005F /* Perception */,
 			);
 			productName = BitChordTests;
 			productReference = BC0000000000000000000005 /* BitChordTests.xctest */;
@@ -860,6 +863,11 @@
 			productName = BitChordKit;
 		};
 		BC0000000000000000000059 /* Perception */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BC0000000000000000ABC001 /* XCRemoteSwiftPackageReference "swift-perception" */;
+			productName = Perception;
+		};
+		BC000000000000000000005F /* Perception */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = BC0000000000000000ABC001 /* XCRemoteSwiftPackageReference "swift-perception" */;
 			productName = Perception;

@@ -258,9 +258,9 @@ Core features come first. Each item has: what the user can do, the source files,
   - Note: Overlap is asserted on the gains of two real decks; hearing it is a device check.
 - [x] **Automix (beta)**
   - DJ-style transitions chosen by beat, tempo and vocal analysis.
-  - Files: `playback/smart/*`, `playback/TransitionFilterProcessor.kt`, `native/analyzer/*`, `app/src/main/assets/*.onnx`
-  - Done: two songs in a row blend on the beat, without two vocals clashing.
-  - Tests: AutomixTests/TransitionPlannerTests.testBeatMatchedPairGetsAPhraseSwitchThatRespectsThePolicy, AutomixTests/TransitionPlannerTests.testBothSidesSingingShrinksTheOverlapAndReportsTheClash, AutomixTests/VocalTrackerTests.testTheShippedModelHearsWhenTheVoiceIsThere, PlaybackTests/CrossfadePlaybackTests.testAnAutomixSpecIsExecutedWithItsCueRateAndFilters
+  - Files: `playback/smart/*`, `playback/TransitionFilterProcessor.kt`, `native/analyzer/*`
+  - Done: two songs in a row blend on the beat, without two vocals clashing, using the DSP analyzer's tempo/beat/vocal estimates.
+  - Tests: AutomixTests/TransitionPlannerTests.testBeatMatchedPairGetsAPhraseSwitchThatRespectsThePolicy, AutomixTests/TransitionPlannerTests.testBothSidesSingingShrinksTheOverlapAndReportsTheClash, AutomixTests/TrackAnalyzerTests.testAnalysisWithoutAModelRuntimeKeepsTheDSPEstimate, PlaybackTests/CrossfadePlaybackTests.testAnAutomixSpecIsExecutedWithItsCueRateAndFilters
   - Note: Blending on the beat is asserted on the planner's output and the executed transition spec; hearing it is a device check.
 - [x] **Equalizer**
   - Dynamic tone pad, or 7 manual bands with 16 presets; balance; automatic preamp.
@@ -494,7 +494,7 @@ Core features come first. Each item has: what the user can do, the source files,
 | QuickJS module sources | Android library | `JavaScriptCore` (built into iOS) |
 | EncryptedSharedPreferences and Keystore | Android-only | Keychain for secrets, `UserDefaults` for settings |
 | JNI and C++ analyzer (`native/analyzer`) | JNI glue is Android-only | Keep the C++17, bridge through Swift C++ interop or an Objective-C++ wrapper |
-| ONNX models (Beat This!, open-unmix) | `onnxruntime-android` | ONNX Runtime iOS, or convert to Core ML with `coremltools` |
+| ONNX models (Beat This!, open-unmix) | `onnxruntime-android` | Not shipped on iOS; Automix uses the DSP analyzer only |
 | Automix analysis in the background | iOS limits background CPU | Analyse only while playing (the audio background mode helps), or use a `BGProcessingTask` |
 | MediaStore local music | No file system access | `MPMediaQuery` (non-DRM Apple Music library items only) and/or Files import with `UIDocumentPickerViewController` |
 | `READ_MEDIA_AUDIO` permission | Different model | `NSAppleMusicUsageDescription` for the media library; no permission needed for Files import |
@@ -539,7 +539,7 @@ Core features come first. Each item has: what the user can do, the source files,
 | AndroidX security-crypto | Encrypted prefs | Keychain (directly, or `kishikawakatsumi/KeychainAccess`) |
 | SMBJ and BouncyCastle | SMB shares | `AMSMB2` (`amosavian/AMSMB2`, LGPL) |
 | (hand-written) WebDAV client | WebDAV | Keep hand-written on `URLSession`; the logic ports directly |
-| ONNX Runtime Android | Automix models | `onnxruntime-objc` (Swift Package) or Core ML |
+| ONNX Runtime Android | Automix models | Not used on iOS; DSP analyzer only |
 | Kizzy (vendored in `com/my/kizzy`) | Discord RPC | Port by hand on `URLSessionWebSocketTask` |
 | (hand-written) MP4, WebM and FLAC taggers | Tags in downloads | Port the MP4 tagger, or use `AVAssetExportSession` metadata; FLAC/WebM need custom code (see Q9) |
 | Go backend (`gorilla/websocket`) | Listen Together server | No change needed |
@@ -585,9 +585,9 @@ Each question has a recommendation and a short reason. Several depend on Q1, so 
    - Recommendation: AAC in v1 (itag 140 or the `IOS` client's HLS). Use add-ons for lossless. Add Opus only if users ask.
    - Why: AAC plays in `AVPlayer` with lock screen and AirPlay for free. Opus needs an `AVAudioEngine` player plus a decoder library, which is a large chunk of work.
 
-6. **Automix and the ONNX models: v1 or later? ONNX Runtime or Core ML?**
-   - Recommendation: v2. Ship plain crossfade in v1. When Automix comes, start with ONNX Runtime (`onnxruntime-objc`) and reuse the existing `.onnx` files; move to Core ML later if speed or battery needs it.
-   - Why: it depends on the C++ analyzer bridge, both models and a custom audio engine. ONNX Runtime means no model conversion. Converting the int8 models to Core ML may need the original float weights.
+6. **Automix and the models: v1 or later?**
+   - Recommendation: ship Automix with the DSP analyzer only. Do not add a model runtime to the iOS build.
+   - Why: the C++ analyzer already supplies tempo, beat grid, structure and vocal likelihood, and the planner degrades cleanly when evidence is missing. A model runtime adds tens of megabytes, a second toolchain pin and slow, memory-hungry analysis on an iPhone 8.
 
 7. **CarPlay in v1?**
    - Recommendation: request the CarPlay audio entitlement now. Build it in v1.1, once playback and library (2.1–2.5) are stable.

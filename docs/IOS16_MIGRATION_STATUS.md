@@ -52,66 +52,95 @@ treatment, player, lyrics, animations, icons, interaction patterns. Nothing was 
 generic player and no screen was redesigned. iPhone 8 (4.7", 16:9) is handled by the existing
 flexible layouts and the floating-bar width cap; no layout was rebuilt for it.
 
----
+### App icon
 
-## 2. ONNX Runtime (Automix)
+Xcode 26 reads the `*.icon` Icon Composer bundles, but Xcode 16.4 does not. Without a classic
+asset-catalog icon the build failed with:
 
-Microsoft deleted `onnxruntime-swift-package-manager`, so the old `exact: "1.24.2"` dependency
-could never resolve again (HTTP 404, and `git clone` prompting for a username).
+```
+error: None of the input catalogs contained a matching ... app icon set named "AppIcon"
+```
 
-Resolution:
+`scripts/render-appicons.py` now renders the same artwork (background gradient plus the three
+wave paths from each `.icon`) into legacy opaque PNGs at every size the catalog asks for, and
+`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` is honoured:
 
-1. **Vendored bindings** — the MIT-licensed Objective-C bindings from the same 1.24.2 tag are
-   copied into `BitChordKit/Sources/OnnxRuntimeBindings`, with training-only sources excluded
-   exactly as upstream did. `THIRD-PARTY-NOTICES.md` records the provenance and licence.
-2. **Repackaged binary** — the official 1.24.2 C pod archive (as mirrored by
-   `fdddf/onnxruntime-spm`) is repackaged by `.github/workflows/prepare-onnx.yml`:
-   - iOS `MinimumOSVersion` 17.0 → **16.0** on `ios-arm64` and `ios-arm64_x86_64-simulator`
-   - framework bundles re-signed ad-hoc
-   - macOS slice untouched (14.0)
-   - published as release `onnxruntime-1.24.2-ios16`
-3. **Checksummed binary target** — `Package.swift` uses `.binaryTarget(url:checksum:)` with
-   SHA-256 `84b8f19f8f8f6854827498bca440a6c393ce1086190a9276ec65ede7ea1e2238`
-   (52,141,398 bytes), verified after download on macOS.
-4. **Package pin** — `Package.resolved` no longer pins the Microsoft package and pins
-   `swift-perception` 1.6.0.
+| App icon set | Source `.icon` | Artwork |
+|---|---|---|
+| `AppIcon` | `AppIcon.icon` | pink gradient, white waves |
+| `AppIconGlassDark` | `AppIconGlassDark.icon` | dark gradient, pink waves |
+| `AppIconGlassClear` | `AppIconGlassClear.icon` | light glass gradient, white waves and glow |
+| `AppIconGlassClearDark` | `AppIconGlassClearDark.icon` | dark glass gradient, white waves and glow |
+| `AppIconMonochrome` | `AppIconMonochrome.icon` | light gradient, near-black waves |
 
-Why 16.0 is correct, not a lie: both iOS slices' Mach-O objects declare
-`LC_BUILD_VERSION minos 15.1` (device platform 2, simulator platform 7, SDK 18.2). Only the
-framework `Info.plist` had been raised to 17.0 by the mirror's maintainer. The repackaging changes
-that plist and re-seals the bundle; the static library is not modified.
-
-Both models (`beat_this_int8.onnx`, `vocals_umxhq_int8.onnx`) remain bundled in `Automix`.
+All 13 sizes are opaque 8-bit RGB; the 1024 marketing icon has no alpha. The primary and all four
+alternate identities are preserved; nothing was replaced with a placeholder.
 
 ---
 
-## 3. CI
+## 2. ONNX Runtime removed (Automix)
+
+The ONNX Runtime path was not viable on the iPhone 8 target: the upstream Swift package was
+deleted, the re-hosted binary added tens of megabytes and a second toolchain pin, and the two
+models made analysis slow and memory-hungry. It has been removed from the app entirely:
+
+- no `onnxruntime` binary target, no `OnnxRuntimeBindings` target, no package pin
+- no model files, model sessions, inference calls, mel/STFT model front ends or model tests
+- no ONNX workflow, download step, release asset requirement or test plan
+- Automix analysis is now the C++ DSP pass only (`AutomixAnalyzer`): tempo, beat grid from
+  autocorrelation, downbeats, key, vocal likelihood, energy curves, structure and mix anchors
+
+There is no "AI result" without a model runtime: ``TrackAnalysis`` is filled from measured DSP
+features, and a track that yields no tempo is recorded as unanalysed rather than given a fake
+estimate. Playback and the transition planner fall back to a plain crossfade when evidence is
+missing.
+
+---
+
+## 3. Performance work
+
+Targeted changes, all code-level. No iPhone 8 benchmark is claimed: the canvas is an iPhone 8, but
+the only execution environment available here is the CI simulator and the macOS host.
+
+| Area | What changed |
+|---|---|
+| Memory | The model runtime, both ONNX models (13.5 MB on disk), the model sessions and the mel/STFT spectrogram buffers are gone. Analysis no longer builds a second stereo copy for the vocal front end. |
+| Audio analysis | The DSP pass runs on `TrackAnalyzer`'s own serial `DispatchQueue` at the budget's QoS (`utility` for Efficient, `userInitiated` otherwise), never on Swift's cooperative pool and never on the main actor. Head/region analysis now decodes mono at the analyzer's rate instead of decoding stereo and downmixing in Swift. |
+| Startup | Launch defers downloads' background-session reattach, account restore and stream-resolver prewarm to tasks after the first frame; artwork warming follows queue changes rather than a poll. |
+| Artwork | A cover is decoded once per URL **and drawn size** with ImageIO downsampling, shared between concurrent requests, kept in an `NSCache` bounded to 20% of RAM (≤150 MB) plus a 100 MB disk cache, and warmed for the next queue entries. |
+| SwiftUI | Every body that reads a `@Perceptible` model is wrapped in `WithPerceptionTracking`; settings/queue observers are coalesced by `ChangeTracker` rather than re-registered per body pass. |
+
+The 13.5 MB model figure is the two deleted files in git; the ONNX Runtime static library was
+tens of megabytes larger. The rest are implementation facts, not measured speed-ups.
+
+---
+
+## 4. CI
 
 | Workflow | Job | Purpose |
 |---|---|---|
 | `ios16-build.yml` | `build-ipa` | Unsigned arm64 Release build, both IPAs, validation, artifact upload |
-| `ios16-build.yml` | `onnx-inference` | Real model load + inference on an iOS simulator; asserts `ORTVersion()` is 1.24.x and both model tests passed |
-| `prepare-onnx.yml` | `package` | One-shot repackaging/publishing of the ONNX binary |
+| `ios16-build.yml` | `automix-analysis` | Runs the Automix DSP/fallback tests on an iOS simulator |
 
 `ios16-build.yml` runs on `macos-15` with Xcode 16.4 (required by `swift-perception` 1.6.0's
 `swift-syntax < 602` constraint).
 
 ---
 
-## 4. Verified results
+## 5. Verified results
 
 Filled in from the workflow run on commit `74612e4` (see the run page for logs and artifacts).
 The section is updated only with what the logs actually show.
 
 - Package resolution: pending
 - arm64 Release compilation: pending
-- ONNX model load + inference (simulator): pending
+- Automix DSP/fallback tests (simulator): pending
 - Full IPA (`BitChord-1.0.2-9.ipa`): pending
 - No-ext IPA (`BitChord-noext-1.0.2-9.ipa`): pending
 
 ---
 
-## 5. Not verified
+## 6. Not verified
 
 - Installation and launch on a physical iPhone 8 (iOS 16.7.16) via Sideloadly.
 - Widget and Share extension on a real device.
@@ -121,7 +150,7 @@ These need the device; compile- and simulator-success is not treated as device p
 
 ---
 
-## 6. History note
+## 7. History note
 
 The two upstream commits `42f6594` and `bd665de` are preserved. No reset, revert, or rerun of the
 original migration scripts was performed. Corrective work after them:

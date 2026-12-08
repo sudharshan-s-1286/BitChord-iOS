@@ -23,17 +23,35 @@ import AutomixAnalyzer
 import Foundation
 import os
 
-// Swift faces of the native analyzer (TrackFeatures.kt, MelSpectrogram.kt and the
-// VocalSpectrogram object in VocalTracker.kt). On Android these wrap JNI and carry an
-// `available` flag for a library that may fail to load; here the C++ is linked into the module,
-// so it is always present and the flag is gone.
+// Swift faces of the native analyzer (TrackFeatures.kt and the DSP analysis
+// in the Android smart playback stack). On Android these wrap JNI and carry an
+// `available` flag for a library that may fail to load; here the C++ is linked
+// into the module, so it is always present and the flag is gone.
+
+/// The CPU budget for Automix's background analysis, not its audible mix algorithm. Maps from
+/// Core's Automix performance setting.
+public enum AutomixAnalysisBudget: String, Sendable, CaseIterable {
+    /// Analysis yields to decoding and playback (background QoS).
+    case efficient
+    case balanced
+    case performance
+
+    /// The queue priority analysis runs at. Efficient mode yields rather than competing for a core.
+    ///
+    /// Android runs efficient mode at `THREAD_PRIORITY_BACKGROUND` and the others at the default
+    /// priority. The iOS equivalents are one step up from the literal names: `.background` QoS is
+    /// throttled to the point of being deferred outright while the device is busy or the app is in
+    /// the background, and an analysis that lands after the transition it was for is worth nothing.
+    var qos: DispatchQoS {
+        self == .efficient ? .utility : .userInitiated
+    }
+}
 
 /// Whole-track envelope, structure and key analysis from the native DSP analyzer
 /// (`AutomixAnalyzer/analyzer/audio_analysis.cpp`).
 ///
 /// This answers "where does the music actually end, where can a transition enter and leave, how
-/// loud is it there, and is anyone singing" — plus a beat grid from autocorrelation, which the
-/// model pass refines where it can.
+/// loud is it there, and is anyone singing" — plus a beat grid from autocorrelation.
 enum TrackFeatures {
     private static let logger = Logger(subsystem: "com.music.bitchord", category: "Automix")
 
@@ -173,79 +191,3 @@ enum AutomixResampler {
     }
 }
 
-/// The log-mel front end the Beat This! model expects (`analyzer/mel_spectrogram.cpp`).
-///
-/// Every constant is dictated by the trained network rather than chosen: torchaudio's
-/// MelSpectrogram at 22,050 Hz, n_fft 1024, hop 441 (exactly 50 frames per second), 128 Slaney
-/// mel bands from 30 Hz to 11 kHz, and `log1p(1000 · magnitude)`. Audio at any other rate is
-/// refused rather than resampled here, because resampling belongs upstream where full-bandwidth
-/// samples still exist.
-enum MelSpectrogram {
-    /// Mel bands per frame; the model's input width.
-    static let mels = Int(bc_automix_beat_spectrogram_mels())
-    /// The only sample rate the front end accepts.
-    static let sampleRate = bc_automix_beat_spectrogram_sample_rate()
-    /// Samples between frame starts; 441 at 22,050 Hz is exactly 20 ms.
-    static let hop = Int(bc_automix_beat_spectrogram_hop())
-    /// Frames per second of output, which is what beat times are derived from.
-    static var frameRate: Double { sampleRate / Double(hop) }
-
-    /// A flattened spectrogram, row-major over frames: frame `f` band `b` is at `f * mels + b`.
-    /// Flat because the only consumer hands it straight to a `[1, frames, mels]` tensor.
-    struct Spectrogram: Equatable {
-        var values: [Float]
-        var frames: Int
-        var mels: Int
-        var durationSeconds: Double { Double(frames) / MelSpectrogram.frameRate }
-    }
-
-    /// Nil when the rate is wrong or the input is shorter than one padded frame: "no model
-    /// prediction available", which the policy already degrades on.
-    static func compute(_ samples: [Float], sampleRate: Double = MelSpectrogram.sampleRate) -> Spectrogram? {
-        if samples.isEmpty { return nil }
-        var frames = 0
-        let pointer = samples.withUnsafeBufferPointer { buffer in
-            bc_automix_beat_spectrogram(buffer.baseAddress, buffer.count, sampleRate, &frames)
-        }
-        guard let pointer, frames > 0 else { return nil }
-        defer { bc_automix_free(pointer) }
-        return Spectrogram(values: Array(UnsafeBufferPointer(start: pointer, count: frames * mels)), frames: frames, mels: mels)
-    }
-}
-
-/// The linear-frequency STFT front end open-unmix was trained on (`analyzer/vocal_spectrogram.cpp`).
-enum VocalSpectrogram {
-    static let channels = 2
-    static let bins = Int(bc_automix_vocal_spectrogram_bins())
-    static let sampleRate = bc_automix_vocal_spectrogram_sample_rate()
-    static let hop = Int(bc_automix_vocal_spectrogram_hop())
-    static let fftSize = Int(bc_automix_vocal_spectrogram_fft_size())
-    static var frameRate: Double { sampleRate / Double(hop) }
-
-    /// Bin-major, flattened: channel c, bin b, frame f is at `(c * bins + b) * frames + f`, chosen
-    /// to match the model's `[1, 2, bins, frames]` tensor exactly, so nothing has to transpose.
-    struct Spectrogram: Equatable {
-        var values: [Float]
-        var frames: Int
-        var bins: Int
-    }
-
-    /// Nil when the rate is wrong, the channels differ in length, or the input is shorter than one
-    /// padded frame — all of which mean "no mask available" rather than an error.
-    static func compute(left: [Float], right: [Float], sampleRate: Double = VocalSpectrogram.sampleRate) -> Spectrogram? {
-        if left.isEmpty || left.count != right.count { return nil }
-        var frames = 0
-        let pointer = left.withUnsafeBufferPointer { leftBuffer in
-            right.withUnsafeBufferPointer { rightBuffer in
-                bc_automix_vocal_spectrogram(leftBuffer.baseAddress, rightBuffer.baseAddress, leftBuffer.count, sampleRate, &frames)
-            }
-        }
-        guard let pointer, frames > 0 else { return nil }
-        defer { bc_automix_free(pointer) }
-        return Spectrogram(
-            values: Array(UnsafeBufferPointer(start: pointer, count: channels * bins * frames)),
-            frames: frames,
-            bins: bins
-        )
-    }
-}

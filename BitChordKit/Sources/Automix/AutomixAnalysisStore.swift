@@ -24,7 +24,7 @@ import os
 ///
 /// In memory only, every app start threw away everything and every track had to earn its result
 /// again — from audio that may no longer be on disk to earn it from, at the cost of a decode plus
-/// two model inferences that have to finish *before* the transition that wants them. Neither
+/// a full DSP analysis that has to finish *before* the transition that wants it. Neither
 /// applies to a result already computed. The audio is a means to the numbers, and the numbers are
 /// small.
 ///

@@ -16,33 +16,10 @@ A licence is given only where a licence file or a licence statement was found. W
 
 - Project: [Orchard](https://github.com/SFG5453/Orchard) by SFG545, ported to BitChord for Android and from there to iOS.
 - Licence: AGPL-3.0-or-later, as stated in each file's header. The full text is in [LICENSES/AGPL-3.0.txt](LICENSES/AGPL-3.0.txt). The headers state that these files are combined into BitChord, a GPL-3.0-or-later work, under section 13 of the AGPL-3.0, and that each file remains governed by the AGPL-3.0.
-- Files: every file whose header says "Orchard's original source is licensed under the GNU Affero General Public License". There are 17:
-  - `BitChordKit/Sources/AutomixAnalyzer/` (all 11 files): `automix_analyzer_bridge.cpp`, `include/AutomixAnalyzer.h`, and `analyzer/audio_analysis.cpp`, `audio_analysis.h`, `mel_spectrogram.cpp`, `mel_spectrogram.h`, `resampler.cpp`, `resampler.h`, `tempo_analysis.cpp`, `vocal_spectrogram.cpp`, `vocal_spectrogram.h`.
-  - `BitChordKit/Sources/Automix/`: `BeatTracker.swift`, `NativeAnalyzer.swift`, `TrackAnalysis.swift`, `TransitionPlanner.swift`, `TransitionPolicy.swift`, `VocalTracker.swift`.
+- Files: every file whose header says "Orchard's original source is licensed under the GNU Affero General Public License". There are 11:
+  - `BitChordKit/Sources/AutomixAnalyzer/` (7 files): `automix_analyzer_bridge.cpp`, `include/AutomixAnalyzer.h`, and `analyzer/audio_analysis.cpp`, `audio_analysis.h`, `resampler.cpp`, `resampler.h`, `tempo_analysis.cpp`.
+  - `BitChordKit/Sources/Automix/`: `NativeAnalyzer.swift`, `TrackAnalysis.swift`, `TransitionPlanner.swift`, `TransitionPolicy.swift`.
 - Also credited: `AutomixAudioDecoder.swift` and `TrackAnalyzer.swift` in `BitChordKit/Sources/Automix/` say they are modelled on Orchard's `AudioDecoder` and `TrackAnalyzer`. Their headers license them under GPL-3.0-or-later.
-
-### Beat This! front end
-
-- Projects: [Beat This!](https://github.com/CPJKU/beat_this) by CPJKU, and [beat_this_cpp](https://github.com/mosynthkey/beat_this_cpp) by mosynthkey.
-- Licence: MIT for both, as stated in the comment in `mel_spectrogram.h`. Not checked against the projects' own licence files.
-- Used in: `BitChordKit/Sources/AutomixAnalyzer/analyzer/mel_spectrogram.{h,cpp}`, whose log-mel front end follows `LogMelSpect` from Beat This! and its C++ port.
-
-### Open-Unmix front end
-
-- Project: [Open-Unmix](https://github.com/sigsep/open-unmix-pytorch) by Inria and SigSep.
-- Licence: MIT, as stated in the comment in `vocal_spectrogram.h` (for `openunmix/transforms.py`). Not checked against the project's own licence file.
-- Used in: `BitChordKit/Sources/AutomixAnalyzer/analyzer/vocal_spectrogram.{h,cpp}`, whose STFT front end follows Open-Unmix's `TorchSTFT`.
-
-## Models in this repository
-
-Both models are byte-identical to the copies in BitChord for Android (`app/src/main/assets/`). They are loaded by `BitChordKit/Sources/Automix/AutomixModelSession.swift`.
-
-| File | Model | Origin | Licence |
-|---|---|---|---|
-| `BitChordKit/Sources/Automix/Models/beat_this_int8.onnx` | Beat This! beat and downbeat tracker, int8 | CPJKU ([beat_this](https://github.com/CPJKU/beat_this)) | MIT for code and weights, as stated in `AutomixModelSession.swift` and `BeatTracker.swift`. Not checked against the release. |
-| `BitChordKit/Sources/Automix/Models/vocals_umxhq_int8.onnx` | Open-Unmix UMX-HQ "vocals" target, int8 | Inria and SigSep ([open-unmix-pytorch](https://github.com/sigsep/open-unmix-pytorch)) | MIT weights, as stated in `AutomixModelSession.swift`. The Android source says this was confirmed on the Zenodo deposit. Not checked against the deposit. |
-
-Who converted the models to int8 ONNX is not recorded in either repository.
 
 ## Swift package dependencies
 
@@ -61,13 +38,6 @@ Resolved versions are pinned in `BitChordKit/Package.resolved`.
 - Used in: through AMSMB2.
 
 The LGPL-2.1 lets you replace these libraries with a modified version. The full source of this app is in this repository, so you can rebuild it against a modified AMSMB2 or libsmb2 by changing the package dependency in `BitChordKit/Package.swift`.
-
-### ONNX Runtime
-
-- Project: [onnxruntime](https://github.com/microsoft/onnxruntime) 1.24.2 by Microsoft. The Objective-C bindings are vendored under `BitChordKit/Sources/OnnxRuntimeBindings/` from the mirror [fdddf/onnxruntime-spm](https://github.com/fdddf/onnxruntime-spm), and the prebuilt C library (`pod-archive-onnxruntime-c-1.24.2.zip`) is re-hosted from that mirror's 1.24.2 release.
-- Repackaging: the iOS slices' `MinimumOSVersion` is corrected from 17.0 to 16.0 (the static-library objects themselves declare `LC_BUILD_VERSION` minos 15.1, so this is metadata, not a binary change) and the bundles are re-signed ad-hoc. The archive is published as a release asset on this repository so SwiftPM verifies its SHA-256.
-- Licence: MIT (the vendored `LICENSE` file and the `LICENSE` file inside the binary archive).
-- Used in: `Automix`, to run the two models above.
 
 ## Code whose logic is ported or followed
 

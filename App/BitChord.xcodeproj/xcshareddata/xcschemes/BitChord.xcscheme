@@ -36,7 +36,7 @@
             reference = "container:BitChordE2E.xctestplan">
          </TestPlanReference>
          <TestPlanReference
-            reference = "container:ONNXInference.xctestplan">
+            reference = "container:AutomixAnalysis.xctestplan">
          </TestPlanReference>
       </TestPlans>
    </TestAction>

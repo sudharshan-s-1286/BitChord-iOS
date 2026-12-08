@@ -175,12 +175,8 @@ final class AudioSessionController {
               let type = AVAudioSession.InterruptionType(rawValue: raw) else { return nil }
         switch type {
         case .began:
-            // An interruption reported because the app was suspended is history, not a new event:
-            // the audio stopped while the app wasn't running and there is nothing to pause now.
-            if let reason = info?[AVAudioSessionInterruptionReasonKey] as? UInt,
-               AVAudioSession.InterruptionReason(rawValue: reason) == .appWasSuspended {
-                return nil
-            }
+            // On iOS 16 an interruption is no longer reported merely because the app was
+            // suspended, so every `.began` here is a real event to pause for.
             return .interruptionBegan
         case .ended:
             let options = (info?[AVAudioSessionInterruptionOptionKey] as? UInt).map(AVAudioSession.InterruptionOptions.init) ?? []
