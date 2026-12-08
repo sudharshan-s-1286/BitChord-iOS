@@ -980,6 +980,7 @@ private struct LyricGapRow: View {
         WithPerceptionTracking {
             let swell: CGFloat = open ? 1 : 0
             let metrics = LyricsPanelMetrics.self
+            let motion = LyricMotion.easing(milliseconds: active ? 400 : 350, reduceMotion: systemReduceMotion)
             Button(action: onTap) {
                 TimelineView(.animation(paused: !active)) { _ in
                     gapDots(at: clock.positionMs)
@@ -991,10 +992,12 @@ private struct LyricGapRow: View {
             .disabled(!canSeek || picking)
             // Only the brightness rides the row's own clock. The size and fade of opening are
             // `openGap`'s transaction's: a second curve on them fought it when `open` and `active`
-            // flipped together (first placement, a seek).
-            .animation(LyricMotion.easing(milliseconds: active ? 400 : 350, reduceMotion: systemReduceMotion)) { row in
-                row.opacity(alpha).blur(radius: blur)
-            }
+            // flipped together (first placement, a seek). `animation(_:body:)` is iOS 17, so the
+            // same curve is attached to the two values it used to scope.
+            .opacity(alpha)
+            .blur(radius: blur)
+            .animation(motion, value: alpha)
+            .animation(motion, value: blur)
             .scaleEffect(metrics.gapRestScale + (1 - metrics.gapRestScale) * swell, anchor: .leading)
             .opacity(swell)
             .frame(height: (metrics.gapRowHeight + metrics.gapRowSpacing) * swell, alignment: .leading)

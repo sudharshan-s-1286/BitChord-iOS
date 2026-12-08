@@ -78,7 +78,7 @@ final class CurrentTrackCanvas {
         lookup: PlayerCanvasLookup,
         cache: CanvasClipCache,
         session: URLSession = BitChordHTTP.session,
-        videoSize: @escaping @Sendable (URL) async -> CGSize? = CurrentTrackCanvas.assetSize,
+        videoSize: @escaping @Sendable (URL) async -> CGSize? = { url in await CurrentTrackCanvas.assetSize(of: url) },
         tallSkip: @escaping @MainActor () -> String? = CurrentTrackCanvas.systemTallSkip,
         publish: @escaping @MainActor ([NowPlayingAnimatedArtwork]) -> Void
     ) {
