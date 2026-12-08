@@ -27,6 +27,61 @@ final class WebLoginTests: XCTestCase {
         XCTAssertFalse(YouTubeWebLogin.isReadyForConfirmation(nil))
     }
 
+    // MARK: - Keeping app links inside the embedded browser
+
+    func testYouTubeMusicAppLinkRedirectBecomesAnEmbeddedHTTPSPageNotAnExternalAppLaunch() throws {
+        let appLink = URL(string: "vnd.youtube.music://music.youtube.com/?feature=applinks")!
+        let recovered = try XCTUnwrap(YouTubeWebLogin.embeddedWebURL(for: appLink))
+
+        XCTAssertEqual(recovered.scheme, "https")
+        XCTAssertEqual(recovered.host(), "music.youtube.com")
+        XCTAssertEqual(recovered.path(), "/")
+        XCTAssertEqual(
+            URLComponents(url: recovered, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "feature" }?.value,
+            "applinks"
+        )
+        XCTAssertNil(YouTubeWebLogin.embeddedWebURL(for: URL(string: "https://music.youtube.com/")), "HTTPS needs no rewriting")
+    }
+
+    func testOtherYouTubeAppLinkSchemesRecoverTheirWebDestination() throws {
+        let cases: [(String, String, String)] = [
+            ("vnd.youtube.music://music.youtube.com/watch?v=abc&feature=applinks", "music.youtube.com", "/watch"),
+            ("vnd.youtube://music.youtube.com/", "music.youtube.com", "/"),
+            ("youtube-music://music.youtube.com/", "music.youtube.com", "/"),
+            ("youtube://music.youtube.com/watch?v=abc", "music.youtube.com", "/watch"),
+            ("youtube://watch?v=abc", "www.youtube.com", "/watch"),
+            ("com.google.ios.youtube.music://music.youtube.com/", "music.youtube.com", "/"),
+            ("vnd.youtube.music://music.youtube.com", "music.youtube.com", ""),
+        ]
+        for (raw, host, path) in cases {
+            let recovered = try XCTUnwrap(YouTubeWebLogin.embeddedWebURL(for: URL(string: raw)!), raw)
+            XCTAssertEqual(recovered.scheme, "https", raw)
+            XCTAssertEqual(recovered.host(), host, raw)
+            XCTAssertEqual(recovered.path(), path, raw)
+        }
+    }
+
+    func testWrappedWebAndIntentURLsRecoverOnlyTheEmbeddedHTTPSWebpage() throws {
+        let wrapped = URL(string: "vnd.youtube.music://music.youtube.com/?url=https%3A%2F%2Fmusic.youtube.com%2Fwatch%3Fv%3Dabc")!
+        XCTAssertEqual(YouTubeWebLogin.embeddedWebURL(for: wrapped)?.absoluteString, "https://music.youtube.com/watch?v=abc")
+
+        let intent = URL(string: "intent://music.youtube.com/#Intent;scheme=vnd.youtube.music;package=com.google.android.apps.youtube.music;end")!
+        XCTAssertEqual(YouTubeWebLogin.embeddedWebURL(for: intent)?.absoluteString, "https://music.youtube.com/")
+
+        let fallback = URL(string: "intent://music.youtube.com/#Intent;S.browser_fallback_url=https%3A%2F%2Fmusic.youtube.com%2Fwatch%3Fv%3Dabc;end")!
+        XCTAssertEqual(YouTubeWebLogin.embeddedWebURL(for: fallback)?.absoluteString, "https://music.youtube.com/watch?v=abc")
+
+        let externalOnly = URL(string: "vnd.youtube.music://music.youtube.com/?url=mailto%3Auser%40example.com")!
+        // The app-link itself is recovered to music.youtube.com; a nested non-web URL is never launched.
+        XCTAssertEqual(YouTubeWebLogin.embeddedWebURL(for: externalOnly)?.host(), "music.youtube.com")
+        XCTAssertNil(YouTubeWebLogin.embeddedWebURL(for: URL(string: "mailto:user@example.com")!))
+    }
+
+    func testAppStoreRedirectsReturnYouTubeMusicWebNotTheInstalledApp() throws {
+        let appStore = URL(string: "itms-apps://apps.apple.com/app/id1017492454")!
+        XCTAssertEqual(YouTubeWebLogin.embeddedWebURL(for: appStore), YouTubeWebLogin.musicURL)
+    }
+
     // MARK: - Confirming
 
     func testAConfirmationTakesTheCookieAndThePagesOwnIdentity() throws {

@@ -109,6 +109,83 @@ public enum YouTubeWebLogin {
         url?.absoluteString.hasPrefix(musicOrigin) == true
     }
 
+    /// Schemes installed YouTube apps use for app-link redirects. They are never handed to
+    /// `UIApplication`; when they name a web destination, the same page is opened in WKWebView.
+    public static let embeddedAppLinkSchemes: Set<String> = [
+        "vnd.youtube.music", "vnd.youtube", "vnd.youtube.music.www",
+        "youtube-music", "youtubemusic", "ytmusic", "ytm", "youtube",
+        "com.google.ios.youtube", "com.google.ios.youtube.music", "com.google.ios.youtube-music",
+    ]
+
+    /// The HTTPS equivalent of an external-app / universal-link URL, when one can be recovered.
+    /// Non-web nested destinations return nil; callers cancel them rather than launching anything.
+    /// HTTP(S) URLs are not rewritten here — WKWebView can already load them in place.
+    public static func embeddedWebURL(for url: URL?) -> URL? {
+        guard let url, let scheme = url.scheme?.lowercased(), scheme != "http", scheme != "https" else { return nil }
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+
+        // Wrapped app links often carry the real page in a query or intent fallback field.
+        let nestedKeys = ["url", "u", "q", "continue", "redirect", "redirect_uri", "app_redirect", "ios_deep_link", "deep_link_id", "browser_fallback_url"]
+        let queryItems = components.queryItems ?? []
+        for key in nestedKeys {
+            guard let raw = queryItems.first(where: { $0.name.lowercased() == key })?.value,
+                  let nested = nestedWebURL(from: raw) else { continue }
+            return nested
+        }
+
+        if scheme == "intent" {
+            let fragment = components.fragment ?? ""
+            if let rawFallback = intentField("S.browser_fallback_url", in: fragment) ?? intentField("browser_fallback_url", in: fragment),
+               let fallback = nestedWebURL(from: rawFallback) { return fallback }
+            if let rawTarget = intentField("url", in: fragment), let target = nestedWebURL(from: rawTarget) { return target }
+            components.fragment = nil
+            components.scheme = "https"
+            if components.host == nil { return nil }
+            return components.url
+        }
+
+        // App Store hand-offs for the installed YouTube Music app become YouTube Music web instead.
+        if scheme == "itms-apps" || scheme == "itms" || scheme == "itmss" || scheme == "app" || scheme == "apps" || scheme == "applenews" {
+            return musicURL
+        }
+
+        guard embeddedAppLinkSchemes.contains(scheme) else { return nil }
+
+        if scheme == "youtube" || scheme == "com.google.ios.youtube" || scheme == "vnd.youtube" {
+            if components.host?.lowercased() == "watch" {
+                components.host = "www.youtube.com"
+                components.path = "/watch"
+            } else if components.host?.lowercased() == "music.youtube.com" || components.host?.lowercased() == "www.music.youtube.com" {
+                components.host = "music.youtube.com"
+            }
+        }
+
+        if scheme == "youtube-music" || scheme == "youtubemusic" || scheme == "ytmusic" || scheme == "ytm" ||
+            scheme == "com.google.ios.youtube.music" || scheme == "com.google.ios.youtube-music" {
+            if components.host?.lowercased() == "watch" { components.host = "music.youtube.com"; components.path = "/watch" }
+        }
+
+        components.scheme = "https"
+        guard components.host != nil, !(components.host ?? "").isEmpty else { return nil }
+        return components.url
+    }
+
+    private static func nestedWebURL(from raw: String) -> URL? {
+        let value = raw.removingPercentEncoding ?? raw
+        guard let url = URL(string: value), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        return url
+    }
+
+    private static func intentField(_ name: String, in fragment: String) -> String? {
+        let body = fragment.hasPrefix("Intent;") ? String(fragment.dropFirst("Intent;".count)) : fragment
+        for part in body.split(separator: ";", omittingEmptySubsequences: true) {
+            let pieces = part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pieces.count == 2, String(pieces[0]).trimmedText == name else { continue }
+            return String(pieces[1])
+        }
+        return nil
+    }
+
     /// Origins whose cookies make up "the Google login" in the browser's jar. Only these are cleared
     /// on sign-in and sign-out: the same jar holds the Discord and Last.fm logins from their own
     /// in-app browsers, and signing out of YouTube Music is no reason to sign out of those.

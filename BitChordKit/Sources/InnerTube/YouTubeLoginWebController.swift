@@ -46,12 +46,12 @@ public enum YouTubeBrowserCookies {
 /// and how the session is taken from the page. The credential itself never passes through app code
 /// other than to be stored.
 @MainActor
-public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate {
+public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate, WKUIDelegate {
     public let mode: WebSessionMode
     public let webView: WKWebView
     private let initialCookie: String?
 
-    /// True once a YouTube Music page has finished loading and confirmation can be offered.
+    /// True once a signed-in YouTube Music page has finished loading and confirmation can be offered.
     public private(set) var isPageReady = false {
         didSet { if oldValue != isPageReady { onPageReadyChange?(isPageReady) } }
     }
@@ -63,6 +63,10 @@ public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate {
     private var interruptedURL: URL?
     /// The top-level GET navigation in flight, or nil when none is (a form POST is never recorded).
     private var inFlightURL: URL?
+    /// The last successfully loaded web page, used only to recover a lost render, never to replay it.
+    private var lastWebURL: URL?
+    /// Invalidates a slower readiness probe when a newer navigation has started.
+    private var confirmationCheckID = 0
 
     /// Told whenever ``isPageReady`` changes.
     public var onPageReadyChange: ((Bool) -> Void)?
@@ -81,6 +85,7 @@ public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate {
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         webView.navigationDelegate = self
+        webView.uiDelegate = self
     }
 
     /// Prepares the cookie jar and loads the start page. Clearing the local jar is enough to show a
@@ -93,7 +98,7 @@ public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate {
         case .switchChannel:
             if let initialCookie { await YouTubeBrowserCookies.installGoogleCookies(initialCookie, in: store) }
         }
-        webView.load(URLRequest(url: YouTubeWebLogin.startURL(for: mode)))
+        loadRecovered(YouTubeWebLogin.startURL(for: mode))
     }
 
     /// Takes the session from the page as it stands — call when the listener confirms. A failure
@@ -132,38 +137,332 @@ public final class YouTubeLoginWebController: NSObject, WKNavigationDelegate {
         webView.stopLoading()
     }
 
+    /// Recovery shared by view lifecycle and app foreground returns. Never replays a POST; see
+    /// ``resume()``. Safe to call when the view is already visible.
+    public func recoverAfterReturning() {
+        if isTornDown { resume() } else { recoverPageIfNeeded() }
+    }
+
     /// Undoes ``tearDown()`` when the screen comes back: media may play again, and a page that was
-    /// still loading is opened again, so a multi-step sign-in carries on instead of stalling. It is
-    /// opened as a GET of the URL it was heading for, never `reload()`, which would replay the last
+    /// still loading is opened again, so a multi-step sign-in carries on instead of stalling. A lost
+    /// or blank render is reloaded as a plain GET. Never `reload()`, which would replay the last
     /// committed request (a form POST Google already received).
     public func resume() {
         guard isTornDown else { return }
         isTornDown = false
         webView.setAllMediaPlaybackSuspended(false)
-        guard loadWasInterrupted else { return }
+        if loadWasInterrupted {
+            let target = interruptedURL ?? lastWebURL ?? YouTubeWebLogin.startURL(for: mode)
+            loadWasInterrupted = false
+            interruptedURL = nil
+            loadRecovered(target)
+            return
+        }
         loadWasInterrupted = false
-        webView.load(URLRequest(url: interruptedURL ?? YouTubeWebLogin.startURL(for: mode)))
+        interruptedURL = nil
+        recoverPageIfNeeded()
     }
 
     // The completion-handler form, not `async`: the async one answers from a main-actor task, so the
     // navigation waits until the main queue is free to run it.
     public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                         decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-        if navigationAction.targetFrame?.isMainFrame == true {
-            inFlightURL = navigationAction.request.httpMethod == "GET" ? navigationAction.request.url : nil
+        let url = navigationAction.request.url
+        let scheme = url?.scheme?.lowercased()
+        let mainFrame = navigationAction.targetFrame?.isMainFrame != false
+        log(
+            "navigation-request",
+            url: url,
+            detail: "type=\(Self.navigationTypeName(navigationAction.navigationType)) main=\(mainFrame) method=\(navigationAction.request.httpMethod ?? "GET")"
+        )
+
+        // YouTube ships app-link redirects (notably `vnd.youtube.music://music.youtube.com/...`).
+        // Swallow the external-app hand-off and open the corresponding HTTPS page in this web view.
+        if let recovered = YouTubeWebLogin.embeddedWebURL(for: url) {
+            decisionHandler(.cancel)
+            log("external-app-link-kept-in-webview", url: recovered)
+            loadRecovered(recovered)
+            return
+        }
+
+        if let scheme, !Self.isSupportedWebScheme(scheme) {
+            // Never call UIApplication.open; authentication and YouTube pages must stay embedded.
+            decisionHandler(.cancel)
+            log("external-app-launch-blocked", url: url, detail: "scheme=\(scheme)")
+            restoreReadyStateAfterCancelledNavigation()
+            return
+        }
+
+        if mainFrame {
+            inFlightURL = navigationAction.request.httpMethod == "GET" ? url : nil
         }
         decisionHandler(.allow)
     }
 
-    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        inFlightURL = nil
-        // Reaching the Music origin only enables confirmation. A multi-channel login can still be
-        // waiting for the listener to choose an identity on this very page.
-        isPageReady = YouTubeWebLogin.isReadyForConfirmation(webView.url)
+    /// `window.open` / `target=_blank` stays in the existing web view; no second external browser or
+    /// app is ever asked to open. Only web URLs can be routed; external schemes are simply dropped.
+    public func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        let url = navigationAction.request.url
+        log("new-window-kept-in-webview", url: url)
+        if let recovered = YouTubeWebLogin.embeddedWebURL(for: url) {
+            loadRecovered(recovered)
+        } else if let url, Self.isSupportedWebScheme(url.scheme?.lowercased() ?? ""), url.scheme?.lowercased() != "javascript" {
+            // Preserve a form POST in a new-window request where possible by letting WKWebView carry
+            // its own request into this view; no external application is launched.
+            webView.load(navigationAction.request)
+        } else if let url, url.scheme?.lowercased() == "javascript" {
+            // A script-only new-window request has no separate page to open.
+        } else {
+            restoreReadyStateAfterCancelledNavigation()
+        }
+        return nil
     }
 
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        confirmationCheckID += 1
         isPageReady = false
+        log("navigation-start", url: webView.url)
     }
+
+    public func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        log("navigation-redirect", url: webView.url)
+    }
+
+    public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        log("navigation-commit", url: webView.url)
+    }
+
+    public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        inFlightURL = nil
+        let finishedURL = webView.url
+        if let finishedURL, Self.isWebURL(finishedURL) { lastWebURL = finishedURL }
+        log("navigation-finished", url: finishedURL)
+        confirmationCheckID += 1
+        let checkID = confirmationCheckID
+
+        guard let finishedURL, YouTubeWebLogin.isReadyForConfirmation(finishedURL) else {
+            isPageReady = false
+            return
+        }
+
+        // Reaching Music is necessary but not sufficient: verify both cookies and the live page's
+        // signed-in identity. A multi-channel login can still choose Personal or Brand; capture()
+        // rechecks every field it needs, and confirmation can still fail safely.
+        Task { [weak self] in
+            await self?.refreshConfirmationReadiness(checkID: checkID)
+        }
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        inFlightURL = nil
+        handleNavigationFailure(error, event: "navigation-failed")
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        inFlightURL = nil
+        handleNavigationFailure(error, event: "navigation-failed-provisional")
+
+        let nsError = error as NSError
+        // The navigation policy already cancels app-link/custom-scheme navigation. Only recover an
+        // unsupported web navigation here, and only when no replacement navigation is already live.
+        if nsError.code == NSURLErrorUnsupportedURL, !webView.isLoading {
+            let failingURL = Self.failingURL(from: nsError) ?? webView.url
+            if let recovered = YouTubeWebLogin.embeddedWebURL(for: failingURL) {
+                loadRecovered(recovered)
+            }
+        }
+    }
+
+    /// A killed rendering process can leave a permanently white view. Reopen the current web page
+    /// (or the last good one), as a GET, while keeping Google authentication cookies intact.
+    public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        isPageReady = false
+        log("content-process-terminated", url: webView.url)
+        let current = webView.url.flatMap { Self.isWebURL($0) ? $0 : YouTubeWebLogin.embeddedWebURL(for: $0) }
+        loadRecovered(current ?? lastWebURL ?? YouTubeWebLogin.startURL(for: mode))
+    }
+
+    // MARK: Page recovery + readiness
+
+    private func handleNavigationFailure(_ error: Error, event: String) {
+        let nsError = error as NSError
+        isPageReady = false
+        log(
+            event,
+            url: Self.failingURL(from: nsError) ?? webView.url,
+            detail: "domain=\(nsError.domain) code=\(nsError.code)"
+        )
+
+        // A cancelled navigation often leaves the previously committed, ready page in place.
+        if nsError.code == NSURLErrorCancelled { restoreReadyStateAfterCancelledNavigation() }
+    }
+
+    private func restoreReadyStateAfterCancelledNavigation() {
+        if YouTubeWebLogin.isReadyForConfirmation(webView.url), lastWebURL != nil, !webView.isLoading {
+            let checkID = confirmationCheckID
+            Task { [weak self] in await self?.refreshConfirmationReadiness(checkID: checkID) }
+        }
+    }
+
+    private func refreshConfirmationReadiness(checkID: Int) async {
+        // YouTube Music can finish HTML loading just before its `ytcfg` identity is populated.
+        // Retry briefly, cancelling immediately if a newer navigation supersedes this check.
+        let attempts = 4
+        for attempt in 0..<attempts {
+            guard checkID == confirmationCheckID else { return }
+            guard let url = webView.url, YouTubeWebLogin.isReadyForConfirmation(url), !webView.isLoading else {
+                isPageReady = false
+                return
+            }
+            if await canCaptureSignedInIdentity() {
+                guard checkID == confirmationCheckID else { return }
+                isPageReady = true
+                log("page-ready", url: webView.url, detail: "signedIn=true attempt=\(attempt + 1)")
+                return
+            }
+            if attempt + 1 < attempts {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        guard checkID == confirmationCheckID else { return }
+        isPageReady = false
+        log("page-ready", url: webView.url, detail: "signedIn=false")
+    }
+
+    private func canCaptureSignedInIdentity() async -> Bool {
+        let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+        let header = YouTubeWebLogin.cookieHeader(from: cookies, for: YouTubeWebLogin.musicURL)
+        guard let header, SAPISIDAuth.hasSigningSecret(header) else { return false }
+        let probe: [String: String]? = await withCheckedContinuation { continuation in
+            webView.evaluateJavaScript(YouTubeWebLogin.ytcfgProbeScript) { result, _ in
+                continuation.resume(returning: YouTubeWebLogin.probeValues(result))
+            }
+        }
+        if case .success = YouTubeWebLogin.captureSession(cookieHeader: header, probeResult: probe) { return true }
+        return false
+    }
+
+    /// If a view returns blank (including from a cancelled app-link navigation or a lifecycle pause),
+    /// reopen what is already there, or the last good page. Requires actual rendered content; a
+    /// loading page is left alone. Nothing is reloaded when it isn't needed.
+    private func recoverPageIfNeeded() {
+        guard !webView.isLoading else { return }
+        if let current = webView.url, let recovered = YouTubeWebLogin.embeddedWebURL(for: current) {
+            loadRecovered(recovered)
+            return
+        }
+        if let current = webView.url, !Self.isWebURL(current), current.scheme?.lowercased() != "about" {
+            loadRecovered(lastWebURL ?? YouTubeWebLogin.startURL(for: mode))
+            return
+        }
+
+        let current = webView.url
+        let fallback = current.flatMap { Self.isWebURL($0) ? $0 : nil }
+            ?? lastWebURL ?? YouTubeWebLogin.startURL(for: mode)
+        webView.evaluateJavaScript(Self.blankPageProbeScript) { [weak self] result, _ in
+            let status = result as? String ?? "unknown"
+            Task { @MainActor [weak self] in
+                guard let self, !self.webView.isLoading else { return }
+                if status == "blank" { self.loadRecovered(fallback) }
+            }
+        }
+    }
+
+    private func loadRecovered(_ url: URL?) {
+        let start = YouTubeWebLogin.startURL(for: mode)
+        let target: URL
+        if let url, let recovered = YouTubeWebLogin.embeddedWebURL(for: url), Self.isWebURL(recovered) {
+            target = recovered
+        } else if let url, Self.isWebURL(url) {
+            target = url
+        } else {
+            target = lastWebURL ?? start
+        }
+        log("navigation-load", url: target)
+        webView.load(URLRequest(url: target))
+    }
+
+    private func log(_ event: String, url: URL? = nil, detail: String? = nil) {
+        var message = "sign-in web \(event)"
+        if let safeURL = Self.safeLogURL(url) { message += " url=\(safeURL)" }
+        if let detail { message += " \(detail)" }
+        DebugLog.d("InnerTube", message)
+    }
+
+    private static func navigationTypeName(_ type: WKNavigationType) -> String {
+        switch type {
+        case .linkActivated: return "link"
+        case .formSubmitted: return "formSubmitted"
+        case .backForward: return "backForward"
+        case .reload: return "reload"
+        case .formResubmitted: return "formResubmitted"
+        case .other: return "other"
+        @unknown default: return "unknown"
+        }
+    }
+
+    private static func failingURL(from error: NSError) -> URL? {
+        if let value = error.userInfo[NSErrorFailingURLStringKey] as? String, let url = URL(string: value) { return url }
+        if let value = error.userInfo[NSErrorFailingURLStringKey] as? URL { return value }
+        if let url = error.userInfo["NSErrorFailingURLKey"] as? URL { return url }
+        return nil
+    }
+
+    private static func isSupportedWebScheme(_ scheme: String) -> Bool {
+        switch scheme.lowercased() {
+        case "http", "https", "about", "blob", "data", "javascript": return true
+        default: return false
+        }
+    }
+
+    private static func isWebURL(_ url: URL?) -> Bool {
+        guard let scheme = url?.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
+    }
+
+    /// URLs suitable for diagnostics only: origin + path; queries, fragments, userinfo and opaque
+    /// payloads are removed. Authentication codes/tokens/cookies never enter logs.
+    private static func safeLogURL(_ url: URL?) -> String? {
+        guard let url else { return nil }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "data" || scheme == "javascript" { return "\(scheme):<redacted>" }
+        if scheme == "about" { return url.absoluteString }
+        if scheme == "blob", let inner = URL(string: String(url.absoluteString.dropFirst(5))) {
+            return "blob:\(safeLogURL(inner) ?? "<redacted>")"
+        }
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        components.query = nil
+        components.fragment = nil
+        components.user = nil
+        components.password = nil
+        if scheme != "http" && scheme != "https" {
+            return "\(scheme):<host=\(components.host ?? "redacted") path=\(components.path.isEmpty ? "" : "<path>")>"
+        }
+        return components.url?.absoluteString
+    }
+
+    private static let blankPageProbeScript = """
+    (function () {
+      try {
+        if (!document.documentElement) return "blank";
+        if (document.readyState === "loading") return "loading";
+        var body = document.body;
+        if (!body) return "blank";
+        var text = (body.innerText || body.textContent || "").trim();
+        var renderedControl = body.querySelector(
+          "img,svg,canvas,iframe,input,button,a,video,audio,[role='button'],[role='link'],[role='textbox']"
+        );
+        if (text === "" && !renderedControl) return "blank";
+        return "ok";
+      } catch (e) {
+        return "unknown";
+      }
+    })()
+    """
 }
 #endif

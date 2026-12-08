@@ -89,6 +89,37 @@ final class YouTubeAccountManagerTests: XCTestCase {
         XCTAssertEqual(store.activeSession?.activeProfileId, "113355")
     }
 
+    func testAValidatedSignInSurvivesAnAppRelaunchWithTheSameCredentialStore() async throws {
+        let sharedCredentials = InMemoryCredentialStore()
+        store = YouTubeAuthStore(credentials: sharedCredentials)
+        makeManager()
+        try stub.on("account/accounts_list", fixture: "signed_in/accounts_list.json")
+        let accepted = await manager.handleWebSession(captured(), mode: .signIn)
+        XCTAssertTrue(accepted)
+        let accountId = YouTubeAccounts.sessionId(cookie: Self.cookieA, dataSyncId: nil)
+        XCTAssertEqual(store.activeAccountId, accountId)
+
+        // New in-memory app/account instances, same durable credentials (Keychain in production).
+        let restartedStore = YouTubeAuthStore(credentials: sharedCredentials)
+        let restartedStub = InnerTubeStub()
+        let restartedClient = restartedStub.makeClient()
+        let restartedManager = YouTubeAccountManager(
+            client: restartedClient,
+            repository: YTMusicRepository(client: restartedClient, likeState: LikeState()),
+            store: restartedStore,
+            validationTimeout: .seconds(1),
+            validationRetryDelay: .milliseconds(1)
+        )
+
+        await restartedManager.restore()
+
+        XCTAssertTrue(restartedManager.isSignedIn)
+        XCTAssertEqual(restartedManager.activeAccountId, accountId)
+        XCTAssertEqual(restartedManager.activeProfileId, "113355")
+        XCTAssertEqual(restartedStore.activeSession?.cookie, Self.cookieA)
+        XCTAssertEqual(await restartedClient.requestIdentity().cookie, Self.cookieA)
+    }
+
     func testARejectedCandidateLeavesTheOldSessionSigningRequests() async throws {
         let first = await manager.handleWebSession(captured(), mode: .signIn)
         XCTAssertTrue(first)

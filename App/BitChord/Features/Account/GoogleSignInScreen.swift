@@ -19,6 +19,7 @@ struct GoogleSignInScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var session: GoogleSignInModel
     private let startsLoading: Bool
 
@@ -45,6 +46,9 @@ struct GoogleSignInScreen: View {
             // leave the page stopped.
             .onAppear { session.controller.resume() }
             .onDisappear { session.controller.tearDown() }
+            .onChange(of: scenePhase) { _ in
+                if scenePhase == .active { session.controller.recoverAfterReturning() }
+            }
         }
     }
 
