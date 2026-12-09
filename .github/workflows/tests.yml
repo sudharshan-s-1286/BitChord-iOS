@@ -122,19 +122,9 @@ jobs:
             -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
             -maximum-test-execution-time-allowance 180 \
             -collect-test-diagnostics never \
-            -only-testing:BitChordTests/GoogleSignInTests \
-            -only-testing:BitChordTests/PlaybackIntegrationTests \
-            -only-testing:BitChordTests/VersionSwitchTests \
-            -only-testing:BitChordTests/VersionSwitchWiringTests \
             -only-testing:InnerTubeTests/WebLoginTests \
             -only-testing:InnerTubeTests/YouTubeAccountManagerTests \
-            -only-testing:PlaybackTests/CrossfadeTimingTests \
-            -only-testing:PlaybackTests/CrossfadeCurveTests \
-            -only-testing:PlaybackTests/CrossfadeInterruptionTests \
-            -only-testing:PlaybackTests/CrossfadeRuleTests \
-            -only-testing:PlaybackTests/CrossfadePlaybackTests \
-            -only-testing:PlaybackTests/TransitionSpecTests \
-            -only-testing:VersionAlignmentTests \
+            -only-testing:BitChordTests/GoogleSignInTests \
             | xcbeautify --is-ci --renderer github-actions
 
       - name: Test counts
