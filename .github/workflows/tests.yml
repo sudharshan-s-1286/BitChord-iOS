@@ -128,7 +128,12 @@ jobs:
             -only-testing:BitChordTests/VersionSwitchWiringTests \
             -only-testing:InnerTubeTests/WebLoginTests \
             -only-testing:InnerTubeTests/YouTubeAccountManagerTests \
-            -only-testing:PlaybackTests \
+            -only-testing:PlaybackTests/CrossfadeTimingTests \
+            -only-testing:PlaybackTests/CrossfadeCurveTests \
+            -only-testing:PlaybackTests/CrossfadeInterruptionTests \
+            -only-testing:PlaybackTests/CrossfadeRuleTests \
+            -only-testing:PlaybackTests/CrossfadePlaybackTests \
+            -only-testing:PlaybackTests/TransitionSpecTests \
             -only-testing:VersionAlignmentTests \
             | xcbeautify --is-ci --renderer github-actions
 
