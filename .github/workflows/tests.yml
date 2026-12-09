@@ -54,8 +54,8 @@ jobs:
           set -o pipefail
           # Swift Build synthesizes a `Foo-dynamic` PIF target for every `.automatic` library
           # product, then can schedule both `Foo` and `Foo-dynamic`, which produce the same outputs.
-          # `xctest-dynamic-overlay` does not expose a static-only IssueReporting product, so make
-          # that existing product explicitly static in its checked-out package manifest. This keeps
+          # `xctest-dynamic-overlay` does not expose a dynamic-only IssueReporting product, so make
+          # that existing product explicitly dynamic in its checked-out package manifest. This keeps
           # the legitimate IssueReporting dependency and all test targets; it removes no product
           # that downstream targets need. (SwiftPM `createDynamicVariantsForLibraryProducts=true`.)
           # shellcheck disable=SC2086 # XCB_FLAGS is a list of flags
@@ -72,11 +72,11 @@ jobs:
           manifest.chmod(manifest.stat().st_mode | 0o200)
           source = manifest.read_text()
           pattern = re.compile(r'(\.library\(\s*name:\s*"IssueReporting",)(?!\s*type:)')
-          patched, count = pattern.subn(r'\1 type: .static,', source, count=1)
+          patched, count = pattern.subn(r'\1 type: .dynamic,', source, count=1)
           if count != 1:
-              raise SystemExit("could not make IssueReporting explicitly static; inspect package version")
+              raise SystemExit("could not make IssueReporting explicitly dynamic; inspect package version")
           manifest.write_text(patched)
-          print("Patched xctest-dynamic-overlay IssueReporting product to explicitly type: .static")
+          print("Patched xctest-dynamic-overlay IssueReporting product to explicitly type: .dynamic")
           PY
           # shellcheck disable=SC2086 # XCB_FLAGS is a list of flags
           xcodebuild build-for-testing $XCB_FLAGS \
