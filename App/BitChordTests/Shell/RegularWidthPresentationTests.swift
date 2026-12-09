@@ -6,6 +6,7 @@ import XCTest
 /// does not inherit the objects injected on the root. The first view of each reads `AppModel`, which
 /// stops the app when it is missing (as on a Mac), so reaching the end is the check.
 @MainActor
+@available(iOS 17.0, *)
 final class RegularWidthPresentationTests: XCTestCase {
     private func regularShell() -> (host: UIViewController, router: AppRouter) {
         let app = makeAppModel(self)

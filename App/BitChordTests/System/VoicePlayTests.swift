@@ -74,6 +74,7 @@ final class VoicePlayTests: XCTestCase {
         XCTAssertEqual(RecordingIntentHandler.requests, ["Get Lucky Daft Punk"])
     }
 
+    @available(iOS 16.4, *)
     func testTheAppShortcutsAskForMusic() async throws {
         RecordingIntentHandler.requests = []
         RecordingIntentHandler.outcome = .resumed
@@ -85,6 +86,7 @@ final class VoicePlayTests: XCTestCase {
         XCTAssertEqual(BitChordShortcuts.appShortcuts.count, 2)
     }
 
+    @available(iOS 16.4, *)
     func testTheAppShortcutsFailWhenNothingPlays() async {
         SystemIntentBridge.handlerOverride = RecordingIntentHandler.self
         defer { SystemIntentBridge.handlerOverride = nil }
