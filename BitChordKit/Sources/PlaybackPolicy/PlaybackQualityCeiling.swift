@@ -20,14 +20,14 @@ import BitChordCore
 ///
 /// With "Low" on cellular, the request is YouTube-only and capped at 64 kbps, which is what the
 /// stats line then measures ("… · 48 kbps" to "… · 64 kbps" depending on the rung YouTube offers).
-public final class PlaybackQualityCeiling: Perceptible, @unchecked Sendable {
-    private let network: NetworkStatusProviding
-    private let lock = NSLock()
-    private var wifi: AudioQuality
-    private var cellular: AudioQuality
-    private var directSource: DirectSourceStream
-    private var inParty = false
-    private let registrar = PerceptionRegistrar()
+@Perceptible
+public final class PlaybackQualityCeiling: @unchecked Sendable {
+    @PerceptionIgnored private let network: NetworkStatusProviding
+    @PerceptionIgnored private let lock = NSLock()
+    @PerceptionIgnored private var wifi: AudioQuality
+    @PerceptionIgnored private var cellular: AudioQuality
+    @PerceptionIgnored private var directSource: DirectSourceStream
+    @PerceptionIgnored private var inParty = false
 
     /// - Parameters:
     ///   - network: the live connection.
@@ -59,7 +59,7 @@ public final class PlaybackQualityCeiling: Perceptible, @unchecked Sendable {
     /// The ceiling for a stream started now. Observable for the two settings; the connection half
     /// is read live (observe the monitor itself for connection changes).
     public var effectiveQuality: AudioQuality {
-        registrar.access(self, keyPath: \.effectiveQuality)
+        access(keyPath: \.effectiveQuality)
         return Self.quality(on: network.status, wifi: lock.withLock { wifi }, cellular: lock.withLock { cellular })
     }
 
@@ -102,7 +102,7 @@ public final class PlaybackQualityCeiling: Perceptible, @unchecked Sendable {
             return true
         }
         if changed {
-            onMainThread { [self] in registrar.withMutation(of: self, keyPath: \.effectiveQuality) {} }
+            onMainThread { [self] in withMutation(keyPath: \.effectiveQuality) {} }
         }
     }
 
