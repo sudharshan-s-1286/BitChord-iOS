@@ -49,13 +49,24 @@ extension DSPChain {
             process: dspTapProcess
         )
         // Xcode 16's MediaToolbox imports the out-parameter as an `Unmanaged` reference, so the
-        // tap is taken out of it here; it is created +1 and ARC owns it from then on.
-        var tapOut: Unmanaged<MTAudioProcessingTap>?
+        // tap is taken out of it here; it is created +1 and ARC owns it from then on. Newer Xcode
+        // Swift SDKs import the same output as an optional `MTAudioProcessingTap`. Keep both
+        // source-compatible; this choice does not affect the iOS 16 deployment target.
+        let status: OSStatus
+        let tap: MTAudioProcessingTap?
         let flags: MTAudioProcessingTapCreationFlags = placement == .postEffects
             ? kMTAudioProcessingTapCreationFlag_PostEffects
             : kMTAudioProcessingTapCreationFlag_PreEffects
-        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, flags, &tapOut)
-        guard status == noErr, let tap = tapOut?.takeRetainedValue() else {
+        #if compiler(>=6.2)
+        var tapOut: MTAudioProcessingTap?
+        status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, flags, &tapOut)
+        tap = tapOut
+        #else
+        var tapOut: Unmanaged<MTAudioProcessingTap>?
+        status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, flags, &tapOut)
+        tap = tapOut?.takeRetainedValue()
+        #endif
+        guard status == noErr, let tap else {
             Unmanaged<DSPChain>.fromOpaque(callbacks.clientInfo!).release()
             throw DSPTapError.creationFailed(status)
         }
