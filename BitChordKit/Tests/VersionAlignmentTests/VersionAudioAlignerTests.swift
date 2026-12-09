@@ -1,4 +1,5 @@
 import XCTest
+import BitChordTestSupport
 @testable import VersionAlignment
 
 /// Switching between a song and its music video: measuring the offset between the two cuts so the
@@ -87,11 +88,19 @@ final class VersionAudioAlignerTests: XCTestCase {
         let (song, video) = try versions(intro: 5)
         let bodies = ["/song": try Data(contentsOf: song), "/video": try Data(contentsOf: video)]
         let seen = RequestLog()
-        let session = StubURLProtocol.session { request in
-            let path = request.url?.path ?? ""
-            seen.append(path, request.value(forHTTPHeaderField: "X-Stream") ?? "")
-            return (200, ["Content-Type": "audio/mp4"], bodies[path] ?? Data())
+        let stub = URLProtocolStub()
+        for name in ["song", "video"] {
+            let url = URL(string: "https://media.example.com/\(name)")!
+            stub.register(url: url) { request in
+                let path = request.url?.path ?? ""
+                seen.append(path, request.value(forHTTPHeaderField: "X-Stream") ?? "")
+                return .data(
+                    bodies[path] ?? Data(),
+                    headers: ["Content-Type": "audio/mp4"]
+                )
+            }
         }
+        let session = stub.makeSession()
         let patches = PatchCounter()
         let aligner = VersionAudioAligner(session: session, remoteHeadPatch: { _ in patches.count += 1 })
         let offset = await aligner.findOffsetMs(
