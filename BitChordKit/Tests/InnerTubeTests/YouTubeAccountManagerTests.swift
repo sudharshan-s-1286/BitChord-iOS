@@ -117,7 +117,8 @@ final class YouTubeAccountManagerTests: XCTestCase {
         XCTAssertEqual(restartedManager.activeAccountId, accountId)
         XCTAssertEqual(restartedManager.activeProfileId, "113355")
         XCTAssertEqual(restartedStore.activeSession?.cookie, Self.cookieA)
-        XCTAssertEqual(await restartedClient.requestIdentity().cookie, Self.cookieA)
+        let restartedIdentity = await restartedClient.requestIdentity()
+        XCTAssertEqual(restartedIdentity.cookie, Self.cookieA)
     }
 
     func testARejectedCandidateLeavesTheOldSessionSigningRequests() async throws {
