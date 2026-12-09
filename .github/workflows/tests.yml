@@ -68,6 +68,8 @@ jobs:
           manifest = Path(".spm/checkouts/xctest-dynamic-overlay/Package.swift")
           if not manifest.is_file():
               raise SystemExit(f"missing checked-out package manifest: {manifest}")
+          # SwiftPM checkouts are read-only. We are changing only this disposable CI checkout.
+          manifest.chmod(manifest.stat().st_mode | 0o200)
           source = manifest.read_text()
           pattern = re.compile(r'(\.library\(\s*name:\s*"IssueReporting",)(?!\s*type:)')
           patched, count = pattern.subn(r'\1 type: .static,', source, count=1)
