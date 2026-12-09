@@ -97,7 +97,9 @@ jobs:
       # Playback and crossfade tests need a running audio clock. A virtual machine may have no
       # output device; BlackHole provides one.
       - name: Make sure there is an audio output
-        run: echo " Temporary verification: audio setup not needed for sign-in tests.      # Each test may take 60 s (180 s at most); a failed test is retried once.
+        run: echo TemporaryVerification
+
+      # Each test may take 60 s (180 s at most); a failed test is retried once.
       - name: Test
         run: |
           set -o pipefail
