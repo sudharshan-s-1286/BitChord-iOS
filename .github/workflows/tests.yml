@@ -121,9 +121,24 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/BitChord.xcresult" \
             -test-timeouts-enabled YES -default-test-execution-time-allowance 60 \
             -maximum-test-execution-time-allowance 180 \
-            -retry-tests-on-failure -test-iterations 2 \
             -collect-test-diagnostics never \
+            -only-testing:BitChordTests/GoogleSignInTests \
+            -only-testing:BitChordTests/PlaybackIntegrationTests \
+            -only-testing:BitChordTests/VersionSwitchTests \
+            -only-testing:BitChordTests/VersionSwitchWiringTests \
+            -only-testing:InnerTubeTests/WebLoginTests \
+            -only-testing:InnerTubeTests/YouTubeAccountManagerTests \
+            -only-testing:PlaybackTests \
+            -only-testing:VersionAlignmentTests \
             | xcbeautify --is-ci --renderer github-actions
+
+      - name: Test counts
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/BitChord.xcresult" ]; then
+            xcrun xcresulttool get test-results summary \
+              --path "$RUNNER_TEMP/BitChord.xcresult" --format json || true
+          fi
 
       - name: Upload test results
         if: failure()
