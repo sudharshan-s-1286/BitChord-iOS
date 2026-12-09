@@ -154,10 +154,21 @@ enum AudioTap {
             process: tapProcess
         )
         // Xcode 16's MediaToolbox imports the out-parameter as an `Unmanaged` reference; the tap
-        // is created +1 and ARC owns it once taken out of the box.
+        // is created +1 and ARC owns it once taken out of the box. Newer Xcode Swift SDKs import
+        // the output as an optional `MTAudioProcessingTap`. Keep both source-compatible; this
+        // choice does not affect the iOS 16 deployment target.
+        let status: OSStatus
+        let tap: MTAudioProcessingTap?
+        #if compiler(>=6.2)
+        var tapOut: MTAudioProcessingTap?
+        status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tapOut)
+        tap = tapOut
+        #else
         var tapOut: Unmanaged<MTAudioProcessingTap>?
-        let status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tapOut)
-        guard status == noErr, let tap = tapOut?.takeRetainedValue() else {
+        status = MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tapOut)
+        tap = tapOut?.takeRetainedValue()
+        #endif
+        guard status == noErr, let tap else {
             retained.release()
             return nil
         }
